@@ -4,8 +4,7 @@
       <div class="orangehrm-dashboard-header">
         <oxd-text type="card-title">Dashboard Divisi</oxd-text>
         <oxd-text type="subtitle-2">
-          Ringkasan kinerja KPI per divisi. Klik sebuah divisi untuk melihat
-          detail indikatornya.
+          Ringkasan kinerja KPI per divisi.
         </oxd-text>
       </div>
 
@@ -212,10 +211,9 @@
           <table class="oxd-table-data orangehrm-kpi-table">
             <thead>
               <tr>
-                <th style="width: 28%">Divisi</th>
-                <th style="width: 24%">Skor {{ periodeLabel }}</th>
-                <th style="width: 28%">Status</th>
-                <th style="width: 20%">Aksi</th>
+                <th style="width: 34%">Divisi</th>
+                <th style="width: 33%">Skor {{ periodeLabel }}</th>
+                <th style="width: 33%">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -235,14 +233,6 @@
                     statusTextFor(s.avgSkor)
                   }}</span>
                 </td>
-                <td>
-                  <oxd-button
-                    display-type="secondary"
-                    :label="'Lihat Detail'"
-                    type="button"
-                    @click="openDetail(s.divisi)"
-                  />
-                </td>
               </tr>
               <tr class="orangehrm-total-row">
                 <td class="orangehrm-bold">Total Skor Rata-rata</td>
@@ -256,7 +246,6 @@
                     statusTextFor(totalSkorRataRata)
                   }}</span>
                 </td>
-                <td></td>
               </tr>
             </tbody>
           </table>
