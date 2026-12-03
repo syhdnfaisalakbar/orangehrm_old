@@ -231,7 +231,7 @@
 
       <div v-else class="orangehrm-year-blocks">
         <div
-          v-for="blk in yearBlocks"
+          v-for="blk in ddPageBlocks"
           :key="`blk-${blk.year}`"
           class="orangehrm-year-block"
         >
@@ -329,6 +329,43 @@
           </div>
         </div>
       </div>
+
+      <div v-if="ddUnits.length > 1" class="orangehrm-pager">
+        <span class="orangehrm-pager-info">
+          Menampilkan divisi {{ ddRange.from }}–{{ ddRange.to }} dari
+          {{ ddUnits.length }} · {{ ddPageRowCount }} baris indikator
+        </span>
+        <div class="orangehrm-pager-controls">
+          <label class="orangehrm-pager-size">
+            Divisi per halaman
+            <select v-model.number="ddPerPage" @change="ddGo(1)">
+              <option :value="3">3</option>
+              <option :value="5">5</option>
+              <option :value="10">10</option>
+              <option :value="999">Semua</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            class="orangehrm-pager-btn"
+            :disabled="ddSafePage <= 1"
+            @click="ddGo(ddSafePage - 1)"
+          >
+            ‹ Sebelumnya
+          </button>
+          <span class="orangehrm-pager-page"
+            >Halaman {{ ddSafePage }} / {{ ddPages }}</span
+          >
+          <button
+            type="button"
+            class="orangehrm-pager-btn"
+            :disabled="ddSafePage >= ddPages"
+            @click="ddGo(ddSafePage + 1)"
+          >
+            Berikutnya ›
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -420,6 +457,9 @@ export default {
       selectedCabang: null,
       draftCabang: null,
       currentPage: 1,
+      // Pagination tabel indikator × 12 bulan (dipotong per GRUP DIVISI).
+      ddPage: 1,
+      ddPerPage: 3,
     };
   },
   computed: {
@@ -825,6 +865,55 @@ export default {
         cur.rows.push(item.r);
       }
       return groups;
+    },
+    // --- Pagination tabel divisi × indikator × 12 bulan (permintaan Pak
+    // 2026-11-25) ---
+    // Dipotong per GRUP DIVISI (bukan per baris) supaya baris TOTAL tiap divisi
+    // selalu menempel dengan indikatornya dan tidak terpecah ke halaman lain.
+    ddUnits() {
+      const out = [];
+      this.yearBlocks.forEach((blk) => {
+        blk.groups.forEach((g) => out.push({year: blk.year, g}));
+      });
+      return out;
+    },
+    ddSize() {
+      const n = Number(this.ddPerPage);
+      return Number.isFinite(n) && n > 0 ? n : 3;
+    },
+    ddPages() {
+      return Math.max(1, Math.ceil(this.ddUnits.length / this.ddSize));
+    },
+    ddSafePage() {
+      return Math.min(Math.max(1, Number(this.ddPage) || 1), this.ddPages);
+    },
+    // Potongan grup halaman aktif, dibentuk ulang per tahun supaya judul
+    // "Tahun YYYY" tetap benar walau berada di tengah daftar (filter Semua Tahun).
+    ddPageBlocks() {
+      const start = (this.ddSafePage - 1) * this.ddSize;
+      const slice = this.ddUnits.slice(start, start + this.ddSize);
+      const blocks = [];
+      let cur = null;
+      slice.forEach((u) => {
+        if (!cur || cur.year !== u.year) {
+          cur = {year: u.year, groups: []};
+          blocks.push(cur);
+        }
+        cur.groups.push(u.g);
+      });
+      return blocks;
+    },
+    ddRange() {
+      const total = this.ddUnits.length;
+      if (!total) return {from: 0, to: 0};
+      const from = (this.ddSafePage - 1) * this.ddSize + 1;
+      return {from, to: Math.min(total, this.ddSafePage * this.ddSize)};
+    },
+    ddPageRowCount() {
+      return this.ddPageBlocks.reduce(
+        (n, blk) => n + blk.groups.reduce((m, g) => m + g.rows.length, 0),
+        0,
+      );
     },
     // Diagram batang: satu batang per bulan = rata-rata antar divisi dari
     // RATA-RATA ACHIEVEMENT divisi pada bulan itu (permintaan Pak 2026-11-22) —
@@ -1507,10 +1596,19 @@ export default {
       // Terapkan pilihan divisi & periode (tahun/bulan) & cabang dari dropdown
       // ke tampilan.
       this.currentPage = 1;
+      this.ddPage = 1;
       this.selectedDivisi = this.draftDivisi || this.divisionOptions[0];
       this.selectedTahun = this.draftTahun || this.tahunOptions[0];
       this.selectedBulan = this.draftBulan || this.bulanOptions[0];
       this.selectedCabang = this.draftCabang || this.cabangOptions[0];
+    },
+    // Pindah halaman tabel indikator (clamp 1..ddPages).
+    ddGo(p) {
+      const n = Number(p);
+      this.ddPage = Math.min(
+        Math.max(1, Number.isFinite(n) ? Math.round(n) : 1),
+        this.ddPages,
+      );
     },
     onReset() {
       const semua = this.divisionOptions[0] || {
@@ -1524,6 +1622,7 @@ export default {
         label: 'Semua Cabang',
       };
       this.currentPage = 1;
+      this.ddPage = 1;
       this.draftDivisi = semua;
       this.selectedDivisi = semua;
       this.draftTahun = thnDef;
@@ -1856,6 +1955,77 @@ export default {
   font-weight: 700;
   color: #303030;
   margin-bottom: 0.4rem;
+}
+
+/* Pagination tabel indikator × 12 bulan (per grup divisi) */
+.orangehrm-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #e8eaef;
+  border-radius: 6px;
+  background: #fff;
+
+  &-info {
+    font-size: 12px;
+    color: #64728c;
+  }
+
+  &-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &-size {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 12px;
+    color: #64728c;
+
+    select {
+      height: 30px;
+      padding: 0 0.4rem;
+      border: 1px solid #d3d7de;
+      border-radius: 4px;
+      background: #fff;
+      font-size: 12px;
+      color: #303030;
+    }
+  }
+
+  &-btn {
+    height: 30px;
+    padding: 0 0.7rem;
+    border: 1px solid #d3d7de;
+    border-radius: 4px;
+    background: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    color: #303030;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: #f4f6fa;
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  }
+
+  &-page {
+    font-size: 12px;
+    font-weight: 700;
+    color: #303030;
+  }
 }
 .orangehrm-kpi-year {
   min-width: 1560px;
