@@ -518,6 +518,41 @@ export default {
       if (id === 'all') return this.rowsTahun;
       return this.rowsTahun.filter((r) => r.divisi === id);
     },
+    // Rantai rata-rata resmi (disamakan dengan Division Detail, permintaan Pak
+    // 2026-11-25): sel -> bulan (rata-rata indikator terisi bulan itu) -> tahun
+    // (rata-rata bulan terisi, per divisi). Angka per divisi di tabel & gauge
+    // diambil dari sini, jadi tidak lagi rata-rata per sel.
+    // Struktur: Map(divisi -> [skor bulanan yang terisi]).
+    divisiMonthScores() {
+      const perDivisi = new Map(); // divisi -> Map(ym -> Map(kunci indikator -> skor))
+      for (const r of this.divisiRows) {
+        if (!/^\d{4}-\d{2}$/.test(String(r.periode || ''))) continue;
+        const skor = this.computeScoreOf(r);
+        if (skor === null) continue;
+        // Kunci sama dengan achGroupMap() di Division Detail: cabang + nama
+        // indikator, supaya satu indikator pada satu bulan hanya dihitung sekali.
+        const kunci = `${String(r.cabang || '').toLowerCase()}|${String(
+          r.indikator || '',
+        )
+          .trim()
+          .toLowerCase()}`;
+        if (!perDivisi.has(r.divisi)) perDivisi.set(r.divisi, new Map());
+        const bulanMap = perDivisi.get(r.divisi);
+        if (!bulanMap.has(r.periode)) bulanMap.set(r.periode, new Map());
+        bulanMap.get(r.periode).set(kunci, skor);
+      }
+      const hasil = new Map(); // divisi -> Map(ym -> rata-rata bulan itu)
+      perDivisi.forEach((bulanMap, divisi) => {
+        const perBulan = new Map();
+        bulanMap.forEach((itemMap, ym) => {
+          const nilai = Array.from(itemMap.values());
+          if (!nilai.length) return;
+          perBulan.set(ym, nilai.reduce((a, b) => a + b, 0) / nilai.length);
+        });
+        hasil.set(divisi, perBulan);
+      });
+      return hasil;
+    },
     summaryRows() {
       // Filter kini berdasarkan DIVISI (bukan periode). Tiap divisi di-agregasi
       // lintas SEMUA periode, dengan dedup per setup_id supaya satu indikator
@@ -549,22 +584,23 @@ export default {
           const u = g.unique.get(r.setup_id);
           if (s.skor !== null) u.hasRealisasi = true;
         }
-        if (s.skor !== null) {
-          g.filled += 1;
-          g.skorSum += s.skor;
-          g.skorCount += 1;
-        }
       }
       return Array.from(map.values()).map((g) => {
         const filledInd = Array.from(g.unique.values()).filter(
           (u) => u.hasRealisasi,
         ).length;
+        // Skor divisi = rata-rata angka BULANAN (bukan per sel), sama dengan
+        // gauge Division Detail. Lihat divisiMonthScores().
+        const bulanMap = this.divisiMonthScores.get(g.divisi);
+        const perBulan = bulanMap ? Array.from(bulanMap.values()) : [];
         return {
           divisi: g.divisi,
           count: g.count,
           totalBobot: g.totalBobot,
           filled: filledInd,
-          avgSkor: g.skorCount ? g.skorSum / g.skorCount : null,
+          avgSkor: perBulan.length
+            ? perBulan.reduce((a, b) => a + b, 0) / perBulan.length
+            : null,
         };
       });
     },
@@ -644,43 +680,22 @@ export default {
         'Des',
       ];
       if (!this.divisiRows.length) return [];
-      // Tahun data terbaru dari semua baris (format periode YYYY-MM)
-      let tahun = null;
-      this.divisiRows.forEach((r) => {
-        if (r.periode) {
-          const y = parseInt(String(r.periode).slice(0, 4), 10);
-          if (!Number.isNaN(y) && (tahun === null || y > tahun)) tahun = y;
-        }
+      // Rata-rata PER DIVISI tiap bulan memakai divisiMonthScores() (satu sumber
+      // dengan tabel & gauge), lalu dirata-rata antar divisi — tiap divisi
+      // berbobot sama. Tahun sudah disaring oleh divisiRows (filter Tahun).
+      const perBulanDivisi = Array.from({length: 12}, () => []);
+      this.divisiMonthScores.forEach((bulanMap) => {
+        bulanMap.forEach((nilai, ym) => {
+          const m = parseInt(String(ym).slice(5, 7), 10) - 1;
+          if (m < 0 || m > 11) return;
+          perBulanDivisi[m].push(nilai);
+        });
       });
-      if (tahun === null) return [];
-      // Rata-rata PER DIVISI tiap bulan: tiap divisi dihitung rata-rata dulu,
-      // lalu dirata-rata antar divisi (tiap divisi berbobot sama) — SEJALAN dengan
-      // gauge "Pencapaian Divisi" dan baris "Total Skor Rata-rata".
-      // Struktur sementara: [bulan] -> Map(divisi -> {sum, count}).
-      // (Keputusan Pak 2026-10-07; sebelumnya rata-rata per BARIS indikator.)
-      const perBulanDivisi = Array.from({length: 12}, () => new Map());
-      this.divisiRows.forEach((r) => {
-        const mP = String(r.periode || '').match(/^(\d{4})-(\d{2})$/);
-        if (!mP || parseInt(mP[1], 10) !== tahun) return;
-        const m = parseInt(mP[2], 10) - 1;
-        if (m < 0 || m > 11) return;
-        const skor = this.computeScoreOf(r);
-        if (skor === null) return;
-        const map = perBulanDivisi[m];
-        if (!map.has(r.divisi)) map.set(r.divisi, {sum: 0, count: 0});
-        const g = map.get(r.divisi);
-        g.sum += skor;
-        g.count += 1;
-      });
-      return perBulanDivisi.map((map, i) => {
-        if (!map.size) {
+      return perBulanDivisi.map((nilaiDivisi, i) => {
+        if (!nilaiDivisi.length) {
           return {value: 0, label: BULAN[i], color: statusColor(null)};
         }
-        const avgPerDivisi = Array.from(map.values()).map(
-          (g) => g.sum / g.count,
-        );
-        const avg =
-          avgPerDivisi.reduce((a, b) => a + b, 0) / avgPerDivisi.length;
+        const avg = nilaiDivisi.reduce((a, b) => a + b, 0) / nilaiDivisi.length;
         return {
           value: Math.round(avg * 100) / 100,
           label: BULAN[i],
@@ -817,7 +832,9 @@ export default {
       return statusInfo(s).text;
     },
     skorDisplay(g) {
-      return g.avgSkor === null ? '—' : g.avgSkor.toFixed(1) + '%';
+      // 2 desimal supaya seragam dengan gauge & baris Total Skor Rata-rata
+      // (dan dengan angka Division Detail: skor divisi = 97.31, bukan 97.3).
+      return g.avgSkor === null ? '—' : g.avgSkor.toFixed(2) + '%';
     },
     skorDisplayRow(r) {
       const s = this.computeScoreOf(r);

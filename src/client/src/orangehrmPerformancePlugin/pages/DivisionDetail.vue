@@ -508,22 +508,17 @@ export default {
       });
       return Array.from(set).sort();
     },
-    // Gauge = rata-rata KPI Ach antar divisi (bobot dihitung, sama dengan tabel).
-    //   Bulan = Semua Bulan -> Σ AVG KPI Ach indikator divisi (persis kolom
-    //                         AVG KPI Ach pada baris TOTAL tabel)
-    //   Bulan spesifik      -> Σ KPI Ach indikator bulan itu (persis sel bulan
-    //                         pada baris TOTAL tabel)
-    // Gauge = rata-rata ACHIEVEMENT (permintaan Pak 2026-11-22), satu metrik
-    // dengan chart batang dan sel bulan baris TOTAL tabel: tiap bulan dihitung
-    // rata-rata antar divisi (achievement ÷ target × 100, maks 100, hanya
-    // indikator yang terisi), lalu gauge = rata-rata dari bulan-bulan itu.
+    // Gauge = rantai rata-rata resmi (keputusan Pak 2026-11-25, disamakan dengan
+    // Dashboard Divisi): indikator -> bulan (rata-rata indikator terisi) ->
+    // tahun (rata-rata bulan terisi) DI DALAM satu divisi, lalu dirata-rata
+    // antar divisi. Bulan/tahun yang kosong tidak jadi pembagi.
     // Filter Bulan menyempitkan ke satu bulan (nilainya sama dengan satu batang).
     ytdValue() {
       const tahun = this.chartTahun;
       if (tahun === null) return null;
       const kab = this.selectedCabang?.id ?? this.selectedCabang ?? 'all';
       const rows = this.divisiRows.filter((r) => {
-        const m = String(r.periode || '').match(/^(\d{4})-\d{2}$/);
+        const m = String(r.periode || '').match(/^(\d{4})-(\d{2})$/);
         if (!m || parseInt(m[1], 10) !== tahun) return false;
         if (kab !== 'all' && (r.cabang || 'HO') !== String(kab)) return false;
         return true;
@@ -533,21 +528,20 @@ export default {
       const bln = this.activeBulan;
       const months =
         bln === 'all' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [bln];
-      const values = [];
-      months.forEach((m) => {
-        const ym = `${tahun}-${String(m).padStart(2, '0')}`;
-        let sum = 0;
-        let count = 0;
-        map.forEach((g) => {
+      const nilaiDivisi = [];
+      map.forEach((g) => {
+        const perBulan = [];
+        months.forEach((m) => {
+          const ym = `${tahun}-${String(m).padStart(2, '0')}`;
           const v = this.divMonthAchAvg(g, ym);
           if (v === null) return;
-          sum += v;
-          count += 1;
+          perBulan.push(v);
         });
-        if (count) values.push(sum / count);
+        if (!perBulan.length) return;
+        nilaiDivisi.push(perBulan.reduce((a, b) => a + b, 0) / perBulan.length);
       });
-      if (!values.length) return null;
-      const avg = values.reduce((a, b) => a + b, 0) / values.length;
+      if (!nilaiDivisi.length) return null;
+      const avg = nilaiDivisi.reduce((a, b) => a + b, 0) / nilaiDivisi.length;
       return Math.round(avg * 100) / 100;
     },
     // Teks angka gauge: 2 desimal, sama formatnya dengan Dashboard Divisi.
