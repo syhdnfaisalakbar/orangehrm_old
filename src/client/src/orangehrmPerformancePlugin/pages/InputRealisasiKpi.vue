@@ -1097,24 +1097,15 @@ export default {
       return best;
     },
     // Teks merah di bawah kolom Bobot. Kosong = valid / belum bisa dihitung.
+    // Teks dipersingkat atas permintaan Pak (2026-11-25): cukup satu kalimat.
     addBobotError() {
       const raw = this.addForm.bobot;
       const input = Number(raw);
       if (!raw || !Number.isFinite(input) || input < 0) return '';
-      const div = this.addDivisiOption;
       const ctx = this.addBobotKonteks;
-      if (!div || !div.code || !ctx) return '';
-      const total = ctx.total + input;
-      if (total <= 100) return '';
-      const fmt = (v) => Math.round(v * 100) / 100;
-      const nama = div.label || div.code;
-      const konteks = this.addPeriodeId
-        ? `periode ${this.addPeriodeLabel}`
-        : `semua periode, terberat ${this.formatPeriode(ctx.periode)}`;
-      return (
-        `Total bobot divisi ${nama} (${konteks}) menjadi ${fmt(total)}% — ` +
-        `melebihi batas 100%.`
-      );
+      if (!ctx) return '';
+      if (ctx.total + input <= 100) return '';
+      return 'Total bobot melebihi batas 100%.';
     },
     rules() {
       return {
