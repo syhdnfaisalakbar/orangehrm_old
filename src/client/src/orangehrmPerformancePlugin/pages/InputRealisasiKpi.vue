@@ -1032,7 +1032,11 @@ export default {
       const existing = this.existingPeriodeOptions(months).filter(
         (o) => !taken.has(o.id),
       );
-      return [...forward, ...existing];
+      // "Semua Periode" TETAP disediakan untuk jadwal periodik (permintaan Pak
+      // 2026-11-25): satu indikator dibuat sekali untuk semua periode, sedangkan
+      // pengisian realisasinya tetap dibatasi jadwal lewat cellLocked()
+      // (Semester -> hanya Juni & Desember yang bisa diisi).
+      return [{id: '', label: 'Semua Periode'}, ...forward, ...existing];
     },
     // Opsi divisi yang sedang dipilih di modal Add (bisa objek atau id/kode/label).
     addDivisiOption() {
