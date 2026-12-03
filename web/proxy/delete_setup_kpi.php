@@ -33,6 +33,9 @@ if (!is_array($d)) {
 }
 
 $emp = (int)($d['emp'] ?? 0);
+// purge_data = true -> hapus PERMANEN: nilai realisasi + riwayatnya ikut dibuang.
+// Khusus admin (permintaan Pak 2026-11-25). Default false = soft delete per periode.
+$purge = !empty($d['purge_data']);
 
 // items: [{setup_id:int, periode:'YYYY-MM'}]
 $items = [];
@@ -75,10 +78,14 @@ try {
     // Ambil setup (aktif=1) utk semua setup_id yang terlibat + cek scope divisi
     $setupIds = array_values(array_unique(array_map(fn($i) => $i['setup_id'], $items)));
     $in = implode(',', array_fill(0, count($setupIds), '?'));
-    $sel = $pdo->prepare("SELECT id, divisi FROM ohrm_kpi_setup WHERE aktif = 1 AND id IN ($in)");
+    $sel = $pdo->prepare("SELECT id, divisi, periode FROM ohrm_kpi_setup WHERE aktif = 1 AND id IN ($in)");
     $sel->execute($setupIds);
     $setupDivisi = [];
-    foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $r) $setupDivisi[(int)$r['id']] = $r['divisi'];
+    $setupPeriode = [];
+    foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $setupDivisi[(int)$r['id']] = $r['divisi'];
+        $setupPeriode[(int)$r['id']] = $r['periode'] !== null ? (string)$r['periode'] : null;
+    }
 
     $allowed = [];
     foreach ($items as $it) {
@@ -90,6 +97,9 @@ try {
     if (empty($allowed)) {
         echo json_encode(['status'=>'error','message'=>'Tidak ada indikator yang berhak dihapus']); exit;
     }
+    if ($purge && !$isAdmin) {
+        echo json_encode(['status'=>'error','message'=>'Hapus permanen hanya bisa dilakukan admin']); exit;
+    }
 
     // Defense per (setup, periode): tolak yang sudah disubmit utk periode itu
     $chk = $pdo->prepare("SELECT 1 FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 LIMIT 1");
@@ -100,6 +110,46 @@ try {
     }
     if ($blocked > 0) {
         echo json_encode(['status'=>'error','message'=>'Indikator yang dipilih sudah diajukan/menunggu approval, tidak bisa dihapus']); exit;
+    }
+
+    // === HAPUS PERMANEN (admin) ===========================================
+    // Nilai realisasi + riwayat + definisi indikator untuk periode itu dibuang.
+    // - Setup khusus periode (setup.periode = periode) -> definisi ikut dihapus,
+    //   jadi indikator bisa dibuat ulang dari nol untuk periode tersebut.
+    // - Setup "semua periode" -> definisi tetap (dipakai periode lain), hanya
+    //   data periode ini yang dihapus + ditandai terhapus untuk periode itu.
+    if ($purge) {
+        $delR = $pdo->prepare("DELETE FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ?");
+        $delH = $pdo->prepare("DELETE FROM ohrm_kpi_realisasi_history WHERE setup_id = ? AND periode = ?");
+        $delM = $pdo->prepare("DELETE FROM ohrm_kpi_setup_period_delete WHERE setup_id = ?");
+        $delE = $pdo->prepare("DELETE FROM ohrm_kpi_setup_edit_request WHERE setup_id = ?");
+        $delS = $pdo->prepare("DELETE FROM ohrm_kpi_setup WHERE id = ?");
+        $insM = $pdo->prepare("INSERT IGNORE INTO ohrm_kpi_setup_period_delete (setup_id, periode, deleted_by) VALUES (?, ?, ?)");
+        $n = 0; $def = 0; $rowsR = 0;
+        foreach ($allowed as $it) {
+            $sid = (int)$it['setup_id'];
+            $per = $it['periode'];
+            $delR->execute([$sid, $per]);
+            $rowsR += $delR->rowCount();
+            $delH->execute([$sid, $per]);
+            $sp = $setupPeriode[$sid] ?? null;
+            if ($sp !== null && $sp === $per) {
+                $delE->execute([$sid]);
+                $delM->execute([$sid]);
+                $delS->execute([$sid]);
+                $def++;
+            } else {
+                $insM->execute([$sid, $per, $emp > 0 ? $emp : null]);
+            }
+            $n++;
+        }
+        echo json_encode([
+            'status'  => 'success',
+            'message' => "$n indikator dihapus permanen ($rowsR nilai realisasi ikut terhapus, $def definisi indikator per-periode dibersihkan).",
+            'deleted' => $n,
+            'purged'  => true,
+        ]);
+        exit;
     }
 
     // Tulis penanda per-periode (idempoten)

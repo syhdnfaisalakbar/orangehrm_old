@@ -1517,15 +1517,13 @@ export default {
     hasScore(r) {
       return this.scoreOf(r) !== null;
     },
-    // Checkbox hapus hanya aktif utk indikator yang BELUM terisi skor & belum
-    // terkunci (submitted/pending edit). Indikator yg sudah punya angka tidak
-    // boleh ditandai hapus.
+    // Checkbox hapus: baris terkunci (submitted) & yang punya pengajuan edit
+    // tetap tidak bisa dihapus. Baris yang SUDAH PUNYA NILAI boleh dihapus oleh
+    // ADMIN — nilainya ikut dihapus permanen setelah konfirmasi ganda
+    // (permintaan Pak 2026-11-25).
     isRowDeletable(r) {
-      return (
-        !this.locked(r) &&
-        !this.setupHasPendingEdit(r.setup_id) &&
-        !this.hasScore(r)
-      );
+      if (this.locked(r) || this.setupHasPendingEdit(r.setup_id)) return false;
+      return this.isAdmin || !this.hasScore(r);
     },
     pendingEdit(r) {
       // Indikator sedang menunggu persetujuan edit definisi -> tidak bisa diedit.
@@ -2673,20 +2671,27 @@ export default {
     confirmDeleteSelected() {
       if (!this.selectedKeys.length) return;
       // Sejak checkbox dipakai juga untuk pengajuan, centang bisa berisi baris
-      // yang TIDAK boleh dihapus (sudah ada nilai/pengajuan). Hapus hanya yang
-      // boleh, sisanya dilaporkan.
+      // yang TIDAK boleh dihapus (sudah diajukan / punya pengajuan edit).
+      const hitOf = (key) => this.rows.find((x) => this.rowKey(x) === key);
       const deletableKeys = this.selectedKeys.filter((key) => {
-        const hit = this.rows.find((x) => this.rowKey(x) === key);
+        const hit = hitOf(key);
         return hit ? this.isRowDeletable(hit) : false;
       });
       if (!deletableKeys.length) {
         this.$toast.error({
           title: 'Tidak bisa dihapus',
           message:
-            'Indikator yang dicentang sudah punya nilai atau pengajuan. Lepas centangnya lalu pilih indikator yang masih kosong.',
+            'Indikator yang dicentang sudah diajukan untuk approval atau punya pengajuan edit definisi. Lepas centangnya lalu pilih indikator lain.',
         });
         return;
       }
+      // Baris yang sudah punya nilai: boleh dihapus admin, tapi nilainya ikut
+      // dihapus PERMANEN -> konfirmasi dua lapis (permintaan Pak 2026-11-25).
+      const withScore = deletableKeys.filter((key) => {
+        const hit = hitOf(key);
+        return hit ? this.hasScore(hit) : false;
+      });
+      const purge = this.isAdmin && withScore.length > 0;
       const skipped = this.selectedKeys.length - deletableKeys.length;
       const nama = deletableKeys
         .map((key) => {
@@ -2704,17 +2709,38 @@ export default {
         text:
           `Indikator berikut akan dihapus untuk periode terpilih: ${nama}` +
           (skipped
-            ? ` — ${skipped} pilihan lain dilewati karena sudah ada nilai/pengajuan.`
+            ? ` — ${skipped} pilihan lain dilewati karena sudah diajukan/pengajuan edit.`
+            : '') +
+          (purge
+            ? ` — ${withScore.length} di antaranya sudah punya nilai.`
             : ''),
         icon: 'warning',
         showCancelButton: true,
-        confirmButtonText: 'Ya, Hapus',
+        confirmButtonText: purge ? 'Lanjut' : 'Ya, Hapus',
         cancelButtonText: 'Batal',
       }).then((result) => {
-        if (result.isConfirmed) this.deleteSelected(deletableKeys);
+        if (!result.isConfirmed) return;
+        if (!purge) {
+          this.deleteSelected(deletableKeys, false);
+          return;
+        }
+        Swal.fire({
+          title: 'Hapus Permanen?',
+          html:
+            `<b>${withScore.length} indikator</b> sudah punya nilai realisasi.<br/>` +
+            'Nilai realisasi, riwayat perubahannya, dan definisi indikator untuk periode itu ' +
+            'akan <b>DIHAPUS PERMANEN</b> dan tidak bisa dikembalikan.',
+          icon: 'error',
+          showCancelButton: true,
+          confirmButtonText: 'Ya, Hapus Permanen',
+          cancelButtonText: 'Batal',
+          confirmButtonColor: '#d33',
+        }).then((r2) => {
+          if (r2.isConfirmed) this.deleteSelected(deletableKeys, true);
+        });
       });
     },
-    async deleteSelected(keys) {
+    async deleteSelected(keys, purge = false) {
       const items = keys.map((key) => {
         const [sid, per] = key.split('__');
         return {setup_id: Number(sid), periode: per};
@@ -2725,7 +2751,11 @@ export default {
           {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({emp: this.empNumber, items}),
+            body: JSON.stringify({
+              emp: this.empNumber,
+              items,
+              purge_data: !!purge,
+            }),
           },
         );
         const json = await res.json();
