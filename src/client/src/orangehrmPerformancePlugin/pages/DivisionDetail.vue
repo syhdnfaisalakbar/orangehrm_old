@@ -902,12 +902,22 @@ export default {
       return Number.isNaN(n) ? null : n;
     },
     // Rumus KPI Ach per indikator - sama dengan kpiAchOfPopup() di Input
-    // Realisasi KPI, termasuk aturan khusus Pengendalian Piutang Overdue.
-    kpiAchCalc(indikator, ach, target, bobot) {
+    // Realisasi KPI, termasuk aturan khusus per indikator:
+    //   - Pengendalian Piutang Overdue: ach <= 2 -> bobot penuh, else (t/ach) x b
+    //   - Stock Opname divisi LND (2026-11-25): realisasi <= target -> bobot penuh,
+    //     realisasi > target -> (target / realisasi) x bobot
+    kpiAchCalc(indikator, ach, target, bobot, divisi) {
       const t = Number(target);
       const b = Number(bobot);
       if (ach === null || !t || Number.isNaN(b)) return null;
-      if (/pengendalian piutang overdue/i.test(String(indikator || ''))) {
+      const nama = String(indikator || '');
+      const div = String(divisi || '').toUpperCase();
+      const stokOpnameLnd =
+        /stock opname/i.test(nama) && (div === 'LND' || /logistic/i.test(div));
+      if (stokOpnameLnd) {
+        return ach <= t ? b : Math.min(b, (t / ach) * b);
+      }
+      if (/pengendalian piutang overdue/i.test(nama)) {
         return ach <= 2 ? b : Math.min(b, (t / ach) * b);
       }
       return ach >= t ? b : (ach / t) * b;
@@ -962,6 +972,7 @@ export default {
           this.achOfCell(cell),
           item.target,
           item.bobot,
+          g.divisi,
         );
         if (v === null) return;
         sum += v;
@@ -992,6 +1003,7 @@ export default {
             this.achOfCell(cell),
             item.target,
             item.bobot,
+            g.divisi,
           );
           if (v === null) return;
           s += v;
@@ -1036,6 +1048,7 @@ export default {
         this.achValueOf(row, m),
         row.target,
         row.bobot,
+        row.divisi,
       );
     },
     cellAch(row, m) {

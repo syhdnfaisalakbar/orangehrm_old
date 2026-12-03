@@ -1617,13 +1617,24 @@ export default {
     //   achievement <  target  -> (achievement / target) x bobot
     // Dipakai di modal Sumber Data. Indikator lain bisa memakai rumus berbeda
     // (rumus per indikator), jadi perhitungan dipusatkan di sini.
-    // Rumus khusus indikator "Pengendalian Piutang Overdue" di popup Sumber Data
-    // (permintaan Pak 2026-11-19):
-    //   achievement <= 2  -> KPI Ach = bobot penuh
-    //   achievement >  2  -> KPI Ach = (target / achievement) x bobot
-    // Indikator lain tetap memakai kpiAchOf().
+    // Aturan khusus per indikator di popup Sumber Data (sekaligus dipakai kolom
+    // AVG KPI Ach & baris TOTAL supaya angkanya konsisten):
+    // 1) Pengendalian Piutang Overdue (2026-11-19):
+    //      achievement <= 2 -> bobot penuh; > 2 -> (target / achievement) x bobot
+    // 2) Stock Opname divisi Logistic & Distribution (2026-11-25):
+    //      indikator lower-is-better, target 0.025, bobot 40.
+    //      realisasi <= target -> KPI Ach = bobot penuh (40)
+    //      realisasi >  target -> KPI Ach = (target / realisasi) x bobot
+    //    Sengaja dibatasi divisi LND; indikator bernama sama di divisi lain
+    //    (mis. FNA, target 80) tetap memakai rumus umum kpiAchOf().
     kpiAchOfPopup(y, m) {
-      if (!/pengendalian piutang overdue/i.test(String(y.indikator || ''))) {
+      const nama = String(y.indikator || '');
+      const divisi = String(y.divisi || '').toUpperCase();
+      const stokOpnameLnd =
+        /stock opname/i.test(nama) &&
+        (divisi === 'LND' || /logistic/i.test(divisi));
+      const piutangOverdue = /pengendalian piutang overdue/i.test(nama);
+      if (!stokOpnameLnd && !piutangOverdue) {
         return this.kpiAchOf(y, m);
       }
       const ach = this.achNumOf(y, m);
@@ -1631,6 +1642,10 @@ export default {
       const bobot = this.bobotOfMonth(y, m);
       if (ach === null || !target || bobot === null || bobot === undefined) {
         return null;
+      }
+      if (stokOpnameLnd) {
+        if (ach <= target) return Number(bobot);
+        return Math.min(Number(bobot), (target / ach) * Number(bobot));
       }
       if (ach <= 2) return Number(bobot);
       return Math.min(Number(bobot), (target / ach) * Number(bobot));
