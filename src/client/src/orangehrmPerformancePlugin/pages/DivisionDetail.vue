@@ -1051,9 +1051,24 @@ export default {
         row.divisi,
       );
     },
+    // Desimal sel realisasi bulan. Default 2; Stock Opname divisi LND memakai 3
+    // desimal (permintaan Pak 2026-11-25) karena targetnya 0.025 — kalau 2
+    // desimal nilainya tampil 0.00 dan tidak terbaca.
+    achDecimalsOf(row) {
+      const nama = String(row.indikator || '');
+      const div = String(row.divisi || '').toUpperCase();
+      if (
+        /stock opname/i.test(nama) &&
+        (div === 'LND' || /logistic/i.test(div))
+      ) {
+        return 3;
+      }
+      return 2;
+    },
     cellAch(row, m) {
       const ach = this.achValueOf(row, m);
-      return ach === null ? '' : ach.toFixed(2);
+      if (ach === null) return '';
+      return ach.toFixed(this.achDecimalsOf(row));
     },
     rowAvg(row) {
       const months = this.scheduleMonthsOf(row.schedule);
