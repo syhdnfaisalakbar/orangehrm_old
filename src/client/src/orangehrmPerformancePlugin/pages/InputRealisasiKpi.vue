@@ -185,6 +185,15 @@
                   :rules="rules.bobot"
                   autocomplete="off"
                 />
+                <!-- Total bobot divisi melebihi 100% -> teks merah tepat di
+                     bawah kolom Bobot (permintaan Pak 2026-11-25). -->
+                <oxd-text
+                  v-if="addBobotError"
+                  tag="p"
+                  class="ohrm-bobot-error ohrm-bobot-error--inline"
+                >
+                  {{ addBobotError }}
+                </oxd-text>
               </oxd-grid-item>
               <oxd-grid-item>
                 <oxd-input-field
@@ -215,11 +224,6 @@
               required
             />
           </oxd-form-row>
-          <!-- Validasi bobot (permintaan Pak): total bobot divisi × periode
-               tidak boleh lewat 100%. Teks merah muncul di bawah form. -->
-          <oxd-text v-if="addBobotError" tag="p" class="ohrm-bobot-error">
-            {{ addBobotError }}
-          </oxd-text>
           <oxd-divider />
           <oxd-form-actions class="orangehrm-form-action">
             <required-text />
@@ -1060,29 +1064,56 @@ export default {
     addPeriodeLabel() {
       return this.addPeriodeId ? this.formatPeriode(this.addPeriodeId) : '';
     },
-    // Total bobot yang SUDAH terpakai pada divisi × periode tersebut.
-    // Batas 100% berlaku per divisi × periode (sama seperti baris TOTAL BOBOT
-    // di tabel); cabang tidak memecah batas, jadi semua cabang ikut dihitung.
+    // Total bobot terpakai untuk DIVISI yang dipilih.
+    // - Periode dipilih  -> bobot efektif divisi pada periode itu.
+    // - "Semua Periode"  -> indikator baru berlaku di SEMUA periode, jadi yang
+    //   dipakai adalah periode dengan bobot terberat (max), bukan jumlah semua
+    //   periode (itu akan selalu >100% karena tiap periode punya daftarnya).
+    // Dedupe setup_id wajib: satu setup muncul di banyak baris cabang.
     addBobotTerpakai() {
-      const div = this.addDivisiOption;
-      const periode = this.addPeriodeId;
-      if (!div || !div.code || !periode) return 0;
-      return this.rows
-        .filter((r) => r.divisi === div.code && String(r.periode) === periode)
-        .reduce((a, r) => a + (Number(r.bobot) || 0), 0);
+      const s = this.addBobotKonteks;
+      return s ? s.total : 0;
     },
-    // Pesan teks merah di bawah form modal Add. Kosong = valid / belum bisa dihitung.
+    addBobotKonteks() {
+      const div = this.addDivisiOption;
+      if (!div || !div.code) return null;
+      const periode = this.addPeriodeId;
+      const sums = new Map();
+      for (const r of this.rows) {
+        if (r.divisi !== div.code) continue;
+        const p = String(r.periode || '');
+        if (periode && p !== periode) continue;
+        if (!sums.has(p)) sums.set(p, {seen: new Set(), total: 0});
+        const g = sums.get(p);
+        const key = String(r.setup_id);
+        if (g.seen.has(key)) continue;
+        g.seen.add(key);
+        g.total += Number(r.bobot) || 0;
+      }
+      let best = null;
+      sums.forEach((v, p) => {
+        if (!best || v.total > best.total) best = {periode: p, total: v.total};
+      });
+      return best;
+    },
+    // Teks merah di bawah kolom Bobot. Kosong = valid / belum bisa dihitung.
     addBobotError() {
-      const input = Number(this.addForm.bobot);
-      if (!this.addForm.bobot || !Number.isFinite(input)) return '';
-      if (!this.addPeriodeId) return '';
-      if (!this.addDivisiOption || !this.addDivisiOption.code) return '';
-      const total = this.addBobotTerpakai + input;
+      const raw = this.addForm.bobot;
+      const input = Number(raw);
+      if (!raw || !Number.isFinite(input) || input < 0) return '';
+      const div = this.addDivisiOption;
+      const ctx = this.addBobotKonteks;
+      if (!div || !div.code || !ctx) return '';
+      const total = ctx.total + input;
       if (total <= 100) return '';
       const fmt = (v) => Math.round(v * 100) / 100;
+      const nama = div.label || div.code;
+      const konteks = this.addPeriodeId
+        ? `periode ${this.addPeriodeLabel}`
+        : `semua periode, terberat ${this.formatPeriode(ctx.periode)}`;
       return (
-        `Total bobot pada periode ${this.addPeriodeLabel} ` +
-        `menjadi ${fmt(total)}% — melebihi batas 100%.`
+        `Total bobot divisi ${nama} (${konteks}) menjadi ${fmt(total)}% — ` +
+        `melebihi batas 100%.`
       );
     },
     rules() {
@@ -3035,6 +3066,11 @@ export default {
   color: #eb0910;
   font-size: 12px;
   line-height: 1.5;
+}
+
+/* Versi inline: tepat di bawah input Bobot, tidak menggeser baris di bawahnya */
+.ohrm-bobot-error--inline {
+  margin: 0.2rem 0 0;
 }
 
 .orangehrm-header-container {
