@@ -765,14 +765,11 @@ export default {
               key: `${year}|${divKey}`,
               divisi: divKey,
               bobotTotal,
-              rows: list.sort((a, b) =>
-                String(a.indikator).localeCompare(String(b.indikator)),
-              ),
+              rows: list,
             });
           });
-          groups.sort((a, b) =>
-            this.divisiName(a.divisi).localeCompare(this.divisiName(b.divisi)),
-          );
+          // Urutan grup DIVISI mengikuti urutan data dari proxy (sama dengan
+          // menu Performance > Input Realisasi KPI), bukan alfabetis.
           out.push({year, groups});
         });
       // Tahun yang belum punya realisasi sama sekali tidak perlu ditampilkan
