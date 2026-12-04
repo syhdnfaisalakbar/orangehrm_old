@@ -910,13 +910,11 @@ export default {
     // Skor tetap ditampilkan dalam persen 0-100 (keputusan Pak 2026-11-15),
     // bobot dipakai di baris TOTAL BOBOT (rata-rata berbobot).
     rumusOptions() {
+      // Permintaan Pak 2026-12-04: opsi (Achievement/Target) dan
+      // (Target/Achievement) dihapus dari dropdown; tinggal rumus "Semakin kecil
+      // Semakin baik". Indikator LAMA tetap memakai rumus yang tersimpan di DB,
+      // jadi angkanya tidak berubah.
       return [
-        {id: 'ach_target', label: '(Achievement/Target)'},
-        {id: 'target_ach', label: '(Target/Achievement)'},
-        // Permintaan Pak 2026-12-04: rumus untuk indikator yang angkanya makin
-        // kecil makin bagus (mis. Pengendalian Biaya). Label ini yang disimpan
-        // di kolom ohrm_kpi_setup.rumus, jadi frase "Semakin kecil" dipakai
-        // sebagai penanda oleh kpiAchOfPopup()/kpiAchCalc().
         {
           id: 'target_ach_bobot',
           label: '(Target/Achievement) x Bobot (Semakin kecil Semakin baik)',
