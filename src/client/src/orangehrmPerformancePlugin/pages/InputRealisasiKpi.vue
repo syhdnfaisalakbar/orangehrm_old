@@ -623,7 +623,7 @@
                   </tr>
                   <tr class="orangehrm-total-row">
                     <td></td>
-                    <td class="orangehrm-bold">TOTAL</td>
+                    <td class="orangehrm-bold">KPI Ach</td>
                     <td></td>
                     <td></td>
                     <td></td>
