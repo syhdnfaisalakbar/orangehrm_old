@@ -914,7 +914,11 @@ export default {
       // baik) dan rumus "Semakin kecil Semakin baik". Tidak ada default: Pak
       // wajib memilih saat menambah indikator (lihat validasi di submitAdd).
       return [
-        {id: 'ach_target', label: '(Achievement/Target)'},
+        {
+          id: 'ach_target',
+          label:
+            '(Achievement/Target) x Bobot (Semakin Besar angkanya Semakin Baik)',
+        },
         {
           id: 'target_ach_bobot',
           label: '(Target/Achievement) x Bobot (Semakin kecil Semakin baik)',
