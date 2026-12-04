@@ -1945,23 +1945,24 @@ export default {
       }
       return filled ? sum : null;
     },
-    // Baris TOTAL kolom bulan (revisi Pak 2026-11-20): rata-rata ACHIEVEMENT
-    // semua indikator pada bulan itu —
-    //   tiap indikator: achievement bulan ÷ target × 100 (maks 100)
-    //   nilai sel    : jumlah hasil semua indikator ÷ jumlah indikator yang
-    //                  achievement bulan itu TERISI
-    // Jadi angkanya persen murni 0–100 (bukan lagi Σ KPI Ach berbobot yang
-    // maksimumnya = total bobot divisi). Bulan tanpa nilai sama sekali → '—'.
+    // Baris KPI Ach kolom bulan (permintaan Pak 2026-12-05): angkanya adalah
+    // JUMLAH KPI Ach tiap indikator bulan itu, memakai rumus yang sama dengan
+    // ikon klip (kpiAchOfPopup — termasuk aturan "Semakin kecil" & aturan khusus
+    // Piutang Overdue / Stock Opname LND).
+    // KPI Ach satu indikator sudah dalam satuan poin bobot, jadi total satu
+    // bulan maksimal = total bobot divisi (bukan 100% per indikator).
+    // Indikator yang belum diisi bulan itu dihitung 0 (tidak menambah poin).
+    // Bulan tanpa nilai sama sekali → '—'.
     yGroupMonthScore(g, m) {
       let sum = 0;
-      let count = 0;
+      let filled = false;
       for (const y of g.rows) {
-        const s = this.cellScore(this.cellOf(y, m));
-        if (s === null) continue;
-        sum += s;
-        count += 1;
+        const k = this.kpiAchOfPopup(y, m);
+        if (k === null) continue;
+        sum += k;
+        filled = true;
       }
-      return count ? sum / count : null;
+      return filled ? sum : null;
     },
     yGroupMonthDisplay(g, m) {
       const s = this.yGroupMonthScore(g, m);
