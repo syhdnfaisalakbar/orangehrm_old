@@ -254,8 +254,8 @@
                   >
                     {{ mb }}
                   </th>
-                  <th class="orangehrm-month-head">AVG KPI Ach</th>
                   <th class="orangehrm-month-head">AVG Ach</th>
+                  <th class="orangehrm-month-head">AVG KPI Ach</th>
                 </tr>
               </thead>
               <tbody>
@@ -291,10 +291,10 @@
                       <span v-else class="orangehrm-month-empty">—</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      {{ rowAvg(y) }}
+                      <span :class="rowAvgAchClass(y)">{{ rowAvgAch(y) }}</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      <span :class="rowAvgAchClass(y)">{{ rowAvgAch(y) }}</span>
+                      {{ rowAvg(y) }}
                     </td>
                   </tr>
                   <tr class="orangehrm-total-row">
@@ -315,12 +315,12 @@
                       {{ groupMonth(g, m) }}
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      {{ groupAvg(g) }}
-                    </td>
-                    <td class="orangehrm-num orangehrm-bold">
                       <span :class="groupAvgAchClass(g)">{{
                         groupAvgAch(g)
                       }}</span>
+                    </td>
+                    <td class="orangehrm-num orangehrm-bold">
+                      {{ groupAvg(g) }}
                     </td>
                   </tr>
                 </template>
