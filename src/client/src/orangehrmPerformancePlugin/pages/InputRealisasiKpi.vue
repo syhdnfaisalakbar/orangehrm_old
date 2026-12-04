@@ -929,7 +929,7 @@ export default {
         // sebagai penanda oleh kpiAchOfPopup()/kpiAchCalc().
         {
           id: 'target_ach_bobot',
-          label: '(Target/Realisasi) x Bobot (Semakin kecil Semakin baik)',
+          label: '(Target/Achievement) x Bobot (Semakin kecil Semakin baik)',
         },
       ];
     },

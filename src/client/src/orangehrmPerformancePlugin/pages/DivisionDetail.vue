@@ -1000,7 +1000,7 @@ export default {
     // Rumus "makin kecil makin bagus" dengan cap bobot (permintaan Pak 2026-12-04):
     //   realisasi <= target -> bobot penuh
     //   realisasi >  target -> (target / realisasi) × bobot
-    // Aktif bila kolom rumus memakai label '(Target/Realisasi) x Bobot (Semakin kecil Semakin baik)'
+    // Aktif bila kolom rumus memakai label '(Target/Achievement) x Bobot (Semakin kecil Semakin baik)'
     // ATAU divisi After Sales pada indikator Pengendalian Biaya. Harus SAMA dengan
     // isLowerCapped() di InputRealisasiKpi.vue.
     isLowerCapped(indikator, rumus, divisi) {
