@@ -219,7 +219,7 @@
             <oxd-input-field
               v-model="addForm.rumus"
               type="select"
-              :label="'Rumus Perhitungan Skor'"
+              :label="'Rumus Perhitungan KPI Ach'"
               :options="rumusOptions"
               required
             />
