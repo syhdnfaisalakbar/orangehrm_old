@@ -910,11 +910,11 @@ export default {
     // Skor tetap ditampilkan dalam persen 0-100 (keputusan Pak 2026-11-15),
     // bobot dipakai di baris TOTAL BOBOT (rata-rata berbobot).
     rumusOptions() {
-      // Permintaan Pak 2026-12-04: opsi (Achievement/Target) dan
-      // (Target/Achievement) dihapus dari dropdown; tinggal rumus "Semakin kecil
-      // Semakin baik". Indikator LAMA tetap memakai rumus yang tersimpan di DB,
-      // jadi angkanya tidak berubah.
+      // Permintaan Pak 2026-12-04: dua opsi, yaitu rumus umum (makin besar makin
+      // baik) dan rumus "Semakin kecil Semakin baik". Tidak ada default: Pak
+      // wajib memilih saat menambah indikator (lihat validasi di submitAdd).
       return [
+        {id: 'ach_target', label: '(Achievement/Target)'},
         {
           id: 'target_ach_bobot',
           label: '(Target/Achievement) x Bobot (Semakin kecil Semakin baik)',
@@ -1351,8 +1351,8 @@ export default {
     },
   },
   mounted() {
-    // Default "Rumus Perhitungan Skor" = opsi pertama (Achievement / Target).
-    if (!this.addForm.rumus) this.addForm.rumus = this.rumusOptions[0] || null;
+    // Default "Rumus Perhitungan KPI Ach" sengaja KOSONG (permintaan Pak):
+    // user harus memilih sendiri supaya tidak salah rumus.
     this.fetchData();
   },
   methods: {
@@ -2858,7 +2858,7 @@ export default {
         bobot: null,
         schedule: this.scheduleOptions[0] || null,
         periode: this.addPeriodeOptions[0] || null,
-        rumus: this.rumusOptions[0] || null,
+        rumus: null,
       };
     },
     // Pastikan addForm.periode selalu ada di daftar opsi yang berlaku.
@@ -2887,8 +2887,14 @@ export default {
           ? f.cabang
           : this.locationOptions.find((o) => o.id == f.cabang);
       const per = f.periode && typeof f.periode === 'object' ? f.periode : null;
-      const rumus =
-        f.rumus && typeof f.rumus === 'object' ? f.rumus : this.rumusOptions[0];
+      const rumus = f.rumus && typeof f.rumus === 'object' ? f.rumus : null;
+      if (!rumus) {
+        this.$toast.error({
+          title: 'Rumus wajib dipilih',
+          message: 'Pilih Rumus Perhitungan KPI Ach terlebih dahulu.',
+        });
+        return;
+      }
       if (!f.indikator || !div || !div.label) {
         this.$toast.error('Indikator dan Divisi wajib diisi.');
         return;
