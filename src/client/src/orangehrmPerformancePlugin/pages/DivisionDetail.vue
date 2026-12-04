@@ -291,7 +291,7 @@
                       <span v-else class="orangehrm-month-empty">—</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      <span :class="rowAvgAchClass(y)">{{ rowAvgAch(y) }}</span>
+                      <span>{{ rowAvgAch(y) }}</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
                       {{ rowAvg(y) }}
@@ -315,9 +315,7 @@
                       {{ groupMonth(g, m) }}
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      <span :class="groupAvgAchClass(g)">{{
-                        groupAvgAch(g)
-                      }}</span>
+                      <span>{{ groupAvgAch(g) }}</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
                       {{ groupAvg(g) }}

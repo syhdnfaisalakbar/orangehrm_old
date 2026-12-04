@@ -575,9 +575,7 @@
                       <span v-else class="orangehrm-month-empty">—</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      <span :class="yAvgAchClass(y)">{{
-                        yAvgAchDisplay(y)
-                      }}</span>
+                      <span>{{ yAvgAchDisplay(y) }}</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
                       <span>{{ yScoreDisplay(y) }}</span>
@@ -640,9 +638,7 @@
                       {{ yGroupMonthDisplay(g, m) }}
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      <span :class="yGroupAvgAchClass(g)">{{
-                        yGroupAvgAchDisplay(g)
-                      }}</span>
+                      <span>{{ yGroupAvgAchDisplay(g) }}</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
                       <span>{{ yGroupScoreDisplay(g) }}</span>
