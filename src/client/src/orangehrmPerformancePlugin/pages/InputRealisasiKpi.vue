@@ -925,11 +925,11 @@ export default {
         {id: 'target_ach', label: '(Target/Achievement)'},
         // Permintaan Pak 2026-12-04: rumus untuk indikator yang angkanya makin
         // kecil makin bagus (mis. Pengendalian Biaya). Label ini yang disimpan
-        // di kolom ohrm_kpi_setup.rumus, jadi kata "cap bobot" dipakai sebagai
-        // penanda oleh kpiAchOfPopup()/kpiAchCalc().
+        // di kolom ohrm_kpi_setup.rumus, jadi frase "Semakin kecil" dipakai
+        // sebagai penanda oleh kpiAchOfPopup()/kpiAchCalc().
         {
           id: 'target_ach_bobot',
-          label: '(Target/Realisasi) × Bobot (cap bobot)',
+          label: '(Target/Realisasi) x Bobot (Semakin kecil Semakin baik)',
         },
       ];
     },
@@ -1698,7 +1698,7 @@ export default {
     // bobot)' ATAU (sementara, sebelum datanya diubah) divisi After Sales pada
     // indikator Pengendalian Biaya.
     isLowerCapped(indikator, rumus, divisi) {
-      if (/cap bobot/i.test(String(rumus || ''))) return true;
+      if (/semakin kecil|cap bobot/i.test(String(rumus || ''))) return true;
       const div = String(divisi || '').toUpperCase();
       return (
         /pengendalian biaya/i.test(String(indikator || '')) &&
