@@ -1517,12 +1517,27 @@ export default {
     hasScore(r) {
       return this.scoreOf(r) !== null;
     },
-    // Checkbox hapus: baris terkunci (submitted) & yang punya pengajuan edit
-    // tetap tidak bisa dihapus. Baris yang SUDAH PUNYA NILAI boleh dihapus oleh
-    // ADMIN — nilainya ikut dihapus permanen setelah konfirmasi ganda
-    // (permintaan Pak 2026-11-25).
+    // Baris yang masih menunggu keputusan approver (submitted=1, status Menunggu).
+    awaitingApproval(r) {
+      return !!r.submitted && /menunggu/i.test(String(r.approval_status || ''));
+    },
+    // Sudah final: disetujui approver -> tidak boleh dihapus siapa pun.
+    approvalApproved(r) {
+      return (
+        !!r.submitted &&
+        /disetujui|approved/i.test(String(r.approval_status || ''))
+      );
+    },
+    // Checkbox hapus:
+    // - ada pengajuan edit definisi -> terkunci
+    // - DISETUJUI -> terkunci (data penilaian final)
+    // - Menunggu/Ditolak -> boleh dihapus ADMIN (pengajuan dibatalkan, nilai ikut
+    //   dihapus permanen); user biasa tidak boleh
+    // - belum diajukan -> admin boleh; user hanya bila belum ada nilai
     isRowDeletable(r) {
-      if (this.locked(r) || this.setupHasPendingEdit(r.setup_id)) return false;
+      if (this.setupHasPendingEdit(r.setup_id)) return false;
+      if (this.approvalApproved(r)) return false;
+      if (this.locked(r)) return this.isAdmin && this.awaitingApproval(r);
       return this.isAdmin || !this.hasScore(r);
     },
     pendingEdit(r) {
@@ -2681,17 +2696,29 @@ export default {
         this.$toast.error({
           title: 'Tidak bisa dihapus',
           message:
-            'Indikator yang dicentang sudah diajukan untuk approval atau punya pengajuan edit definisi. Lepas centangnya lalu pilih indikator lain.',
+            'Indikator yang dicentang sudah DISETUJUI approver atau punya pengajuan edit definisi. Lepas centangnya lalu pilih indikator lain.',
         });
         return;
       }
-      // Baris yang sudah punya nilai: boleh dihapus admin, tapi nilainya ikut
-      // dihapus PERMANEN -> konfirmasi dua lapis (permintaan Pak 2026-11-25).
+      // Baris yang sudah punya nilai ATAU sedang menunggu approval: boleh
+      // dihapus admin, tapi nilainya/pengajuannya ikut dihapus PERMANEN ->
+      // konfirmasi dua lapis (permintaan Pak 2026-11-25 & 2026-12-04).
       const withScore = deletableKeys.filter((key) => {
         const hit = hitOf(key);
         return hit ? this.hasScore(hit) : false;
       });
-      const purge = this.isAdmin && withScore.length > 0;
+      const withApproval = deletableKeys.filter((key) => {
+        const hit = hitOf(key);
+        return hit ? this.awaitingApproval(hit) : false;
+      });
+      const purge =
+        this.isAdmin && (withScore.length > 0 || withApproval.length > 0);
+      const alasan = [];
+      if (withScore.length)
+        alasan.push(`${withScore.length} sudah punya nilai`);
+      if (withApproval.length) {
+        alasan.push(`${withApproval.length} masih menunggu approval`);
+      }
       const skipped = this.selectedKeys.length - deletableKeys.length;
       const nama = deletableKeys
         .map((key) => {
@@ -2709,11 +2736,9 @@ export default {
         text:
           `Indikator berikut akan dihapus untuk periode terpilih: ${nama}` +
           (skipped
-            ? ` — ${skipped} pilihan lain dilewati karena sudah diajukan/pengajuan edit.`
+            ? ` — ${skipped} pilihan lain dilewati karena sudah disetujui/pengajuan edit.`
             : '') +
-          (purge
-            ? ` — ${withScore.length} di antaranya sudah punya nilai.`
-            : ''),
+          (purge ? ` — ${alasan.join(', ')}.` : ''),
         icon: 'warning',
         showCancelButton: true,
         confirmButtonText: purge ? 'Lanjut' : 'Ya, Hapus',
@@ -2727,7 +2752,12 @@ export default {
         Swal.fire({
           title: 'Hapus Permanen?',
           html:
-            `<b>${withScore.length} indikator</b> sudah punya nilai realisasi.<br/>` +
+            (withScore.length
+              ? `<b>${withScore.length} indikator</b> sudah punya nilai realisasi.<br/>`
+              : '') +
+            (withApproval.length
+              ? `<b>${withApproval.length} indikator</b> masih menunggu approval — pengajuannya akan <b>DIBATALKAN</b>.<br/>`
+              : '') +
             'Nilai realisasi, riwayat perubahannya, dan definisi indikator untuk periode itu ' +
             'akan <b>DIHAPUS PERMANEN</b> dan tidak bisa dikembalikan.',
           icon: 'error',

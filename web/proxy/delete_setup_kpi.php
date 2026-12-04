@@ -101,15 +101,33 @@ try {
         echo json_encode(['status'=>'error','message'=>'Hapus permanen hanya bisa dilakukan admin']); exit;
     }
 
-    // Defense per (setup, periode): tolak yang sudah disubmit utk periode itu
-    $chk = $pdo->prepare("SELECT 1 FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 LIMIT 1");
+    // Defense per (setup, periode): tolak baris yang sudah DISETUJUI.
+    // Yang masih 'Menunggu' boleh dihapus ADMIN lewat purge_data (pengajuan
+    // dibatalkan sekaligus) — permintaan Pak 2026-12-04.
+    // 'Ditolak' otomatis submitted=0 di update_approval.php, jadi tidak ikut di sini.
+    $chk = $pdo->prepare(
+        "SELECT 1 FROM ohrm_kpi_realisasi
+          WHERE setup_id = ? AND periode = ? AND submitted = 1
+            AND approval_status = 'Disetujui' LIMIT 1"
+    );
+    $chkSubmit = $pdo->prepare(
+        "SELECT 1 FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 LIMIT 1"
+    );
     $blocked = 0;
     foreach ($allowed as $it) {
-        $chk->execute([$it['setup_id'], $it['periode']]);
-        if ($chk->fetchColumn()) $blocked++;
+        if ($purge && $isAdmin) {
+            $chk->execute([$it['setup_id'], $it['periode']]);
+        } else {
+            $chkSubmit->execute([$it['setup_id'], $it['periode']]);
+        }
+        $res = ($purge && $isAdmin) ? $chk : $chkSubmit;
+        if ($res->fetchColumn()) $blocked++;
     }
     if ($blocked > 0) {
-        echo json_encode(['status'=>'error','message'=>'Indikator yang dipilih sudah diajukan/menunggu approval, tidak bisa dihapus']); exit;
+        echo json_encode([
+            'status'  => 'error',
+            'message' => 'Indikator yang dipilih sudah DISETUJUI, tidak bisa dihapus',
+        ]); exit;
     }
 
     // === HAPUS PERMANEN (admin) ===========================================
@@ -125,13 +143,20 @@ try {
         $delE = $pdo->prepare("DELETE FROM ohrm_kpi_setup_edit_request WHERE setup_id = ?");
         $delS = $pdo->prepare("DELETE FROM ohrm_kpi_setup WHERE id = ?");
         $insM = $pdo->prepare("INSERT IGNORE INTO ohrm_kpi_setup_period_delete (setup_id, periode, deleted_by) VALUES (?, ?, ?)");
-        $n = 0; $def = 0; $rowsR = 0;
+        // Pengajuan approval yang masih 'Menunggu' ikut dibatalkan: nilai yang
+        // dihapus berarti hilang dari antrian approval, begitu pula log prosesnya.
+        $delLog = $pdo->prepare("DELETE FROM ohrm_kpi_approval_log WHERE setup_id = ? AND periode = ?");
+        $n = 0; $def = 0; $rowsR = 0; $cancelled = 0;
         foreach ($allowed as $it) {
             $sid = (int)$it['setup_id'];
             $per = $it['periode'];
+            $pend = $pdo->prepare("SELECT COUNT(*) FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 AND approval_status = 'Menunggu'");
+            $pend->execute([$sid, $per]);
+            $cancelled += (int)$pend->fetchColumn();
             $delR->execute([$sid, $per]);
             $rowsR += $delR->rowCount();
             $delH->execute([$sid, $per]);
+            $delLog->execute([$sid, $per]);
             $sp = $setupPeriode[$sid] ?? null;
             if ($sp !== null && $sp === $per) {
                 $delE->execute([$sid]);
@@ -145,8 +170,10 @@ try {
         }
         echo json_encode([
             'status'  => 'success',
-            'message' => "$n indikator dihapus permanen ($rowsR nilai realisasi ikut terhapus, $def definisi indikator per-periode dibersihkan).",
+            'message' => "$n indikator dihapus permanen ($rowsR nilai realisasi ikut terhapus, "
+                . "$cancelled pengajuan approval dibatalkan, $def definisi indikator per-periode dibersihkan).",
             'deleted' => $n,
+            'cancelled_approval' => $cancelled,
             'purged'  => true,
         ]);
         exit;
