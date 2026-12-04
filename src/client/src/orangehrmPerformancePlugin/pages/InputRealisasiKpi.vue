@@ -396,16 +396,6 @@
             <b>{{ sumberInfo.kpi }}</b>
           </div>
         </div>
-        <oxd-text tag="p" class="orangehrm-sumber-note">
-          <template v-if="sumberLowerCapped">
-            KPI Ach = bobot penuh bila Realisasi &le; Target; bila Realisasi
-            &gt; Target = (Target &divide; Realisasi) &times; Bobot.
-          </template>
-          <template v-else>
-            KPI Ach = bobot penuh bila Achievement &ge; Target; bila di bawah
-            target = (Achievement &divide; Target) &times; Bobot.
-          </template>
-        </oxd-text>
         <oxd-divider />
         <oxd-input-field
           v-model.trim="sumberModal.bukti"
@@ -1185,17 +1175,6 @@ export default {
     },
     // Data yang ditampilkan di modal Sumber Data: indikator + KPI Achievement
     // bulan itu (otomatis dari achievement, target, dan bobot).
-    // Catatan rumus di popup mengikuti aturan yang sedang dipakai indikator ini
-    // (lihat isLowerCapped()) supaya teks tidak menyesatkan.
-    sumberLowerCapped() {
-      const s = this.sumberModal;
-      if (!s) return false;
-      const y = this.yearRows.find((r) => r.key === s.yKey);
-      if (!y) return false;
-      const rumus =
-        (y.months && y.months[s.m] && y.months[s.m].rumus) || y.rumus || '';
-      return this.isLowerCapped(y.indikator, rumus, y.divisi);
-    },
     sumberInfo() {
       const s = this.sumberModal;
       if (!s) return null;
