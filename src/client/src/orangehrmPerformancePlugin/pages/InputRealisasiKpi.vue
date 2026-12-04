@@ -921,7 +921,8 @@ export default {
         },
         {
           id: 'target_ach_bobot',
-          label: '(Target/Achievement) x Bobot (Semakin kecil Semakin baik)',
+          label:
+            '(Target/Achievement) x Bobot (Semakin kecil angkanya Semakin baik)',
         },
       ];
     },
