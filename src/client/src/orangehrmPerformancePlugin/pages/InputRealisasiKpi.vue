@@ -397,8 +397,14 @@
           </div>
         </div>
         <oxd-text tag="p" class="orangehrm-sumber-note">
-          KPI Ach = bobot penuh bila Achievement &ge; Target; bila di bawah
-          target = (Achievement &divide; Target) &times; Bobot.
+          <template v-if="sumberLowerCapped">
+            KPI Ach = bobot penuh bila Realisasi &le; Target; bila Realisasi
+            &gt; Target = (Target &divide; Realisasi) &times; Bobot.
+          </template>
+          <template v-else>
+            KPI Ach = bobot penuh bila Achievement &ge; Target; bila di bawah
+            target = (Achievement &divide; Target) &times; Bobot.
+          </template>
         </oxd-text>
         <oxd-divider />
         <oxd-input-field
@@ -917,6 +923,14 @@ export default {
       return [
         {id: 'ach_target', label: '(Achievement/Target)'},
         {id: 'target_ach', label: '(Target/Achievement)'},
+        // Permintaan Pak 2026-12-04: rumus untuk indikator yang angkanya makin
+        // kecil makin bagus (mis. Pengendalian Biaya). Label ini yang disimpan
+        // di kolom ohrm_kpi_setup.rumus, jadi kata "cap bobot" dipakai sebagai
+        // penanda oleh kpiAchOfPopup()/kpiAchCalc().
+        {
+          id: 'target_ach_bobot',
+          label: '(Target/Realisasi) × Bobot (cap bobot)',
+        },
       ];
     },
     divisionOptions() {
@@ -1171,6 +1185,17 @@ export default {
     },
     // Data yang ditampilkan di modal Sumber Data: indikator + KPI Achievement
     // bulan itu (otomatis dari achievement, target, dan bobot).
+    // Catatan rumus di popup mengikuti aturan yang sedang dipakai indikator ini
+    // (lihat isLowerCapped()) supaya teks tidak menyesatkan.
+    sumberLowerCapped() {
+      const s = this.sumberModal;
+      if (!s) return false;
+      const y = this.yearRows.find((r) => r.key === s.yKey);
+      if (!y) return false;
+      const rumus =
+        (y.months && y.months[s.m] && y.months[s.m].rumus) || y.rumus || '';
+      return this.isLowerCapped(y.indikator, rumus, y.divisi);
+    },
     sumberInfo() {
       const s = this.sumberModal;
       if (!s) return null;
@@ -1666,14 +1691,30 @@ export default {
     //      realisasi >  target -> KPI Ach = (target / realisasi) x bobot
     //    Sengaja dibatasi divisi LND; indikator bernama sama di divisi lain
     //    (mis. FNA, target 80) tetap memakai rumus umum kpiAchOf().
+    // Rumus "makin kecil makin bagus" dengan cap bobot (permintaan Pak 2026-12-04):
+    //   realisasi <= target -> bobot penuh
+    //   realisasi >  target -> (target / realisasi) × bobot
+    // Aktif bila rumus indikator memakai label '(Target/Realisasi) × Bobot (cap
+    // bobot)' ATAU (sementara, sebelum datanya diubah) divisi After Sales pada
+    // indikator Pengendalian Biaya.
+    isLowerCapped(indikator, rumus, divisi) {
+      if (/cap bobot/i.test(String(rumus || ''))) return true;
+      const div = String(divisi || '').toUpperCase();
+      return (
+        /pengendalian biaya/i.test(String(indikator || '')) &&
+        /after\s*sales/i.test(div)
+      );
+    },
     kpiAchOfPopup(y, m) {
       const nama = String(y.indikator || '');
       const divisi = String(y.divisi || '').toUpperCase();
+      const rumus = (y.months && y.months[m] && y.months[m].rumus) || y.rumus;
       const stokOpnameLnd =
         /stock opname/i.test(nama) &&
         (divisi === 'LND' || /logistic/i.test(divisi));
       const piutangOverdue = /pengendalian piutang overdue/i.test(nama);
-      if (!stokOpnameLnd && !piutangOverdue) {
+      const lowerCapped = this.isLowerCapped(nama, rumus, divisi);
+      if (!stokOpnameLnd && !piutangOverdue && !lowerCapped) {
         return this.kpiAchOf(y, m);
       }
       const ach = this.achNumOf(y, m);
@@ -1681,6 +1722,10 @@ export default {
       const bobot = this.bobotOfMonth(y, m);
       if (ach === null || !target || bobot === null || bobot === undefined) {
         return null;
+      }
+      if (lowerCapped) {
+        if (ach <= target) return Number(bobot);
+        return Math.min(Number(bobot), (target / ach) * Number(bobot));
       }
       if (stokOpnameLnd) {
         if (ach <= target) return Number(bobot);

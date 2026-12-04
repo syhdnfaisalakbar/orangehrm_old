@@ -774,6 +774,7 @@ export default {
             target: r.target,
             satuan: r.satuan || '',
             bobot: r.bobot,
+            rumus: r.rumus,
             schedule: r.schedule,
             months: {},
           });
@@ -786,6 +787,7 @@ export default {
         if (!r.periode) {
           item.target = r.target;
           item.bobot = r.bobot;
+          item.rumus = r.rumus;
           item.schedule = r.schedule;
           item.satuan = r.satuan || '';
         }
@@ -995,12 +997,29 @@ export default {
     //   - Pengendalian Piutang Overdue: ach <= 2 -> bobot penuh, else (t/ach) x b
     //   - Stock Opname divisi LND (2026-11-25): realisasi <= target -> bobot penuh,
     //     realisasi > target -> (target / realisasi) x bobot
-    kpiAchCalc(indikator, ach, target, bobot, divisi) {
+    // Rumus "makin kecil makin bagus" dengan cap bobot (permintaan Pak 2026-12-04):
+    //   realisasi <= target -> bobot penuh
+    //   realisasi >  target -> (target / realisasi) × bobot
+    // Aktif bila kolom rumus memakai label '(Target/Realisasi) × Bobot (cap bobot)'
+    // ATAU divisi After Sales pada indikator Pengendalian Biaya. Harus SAMA dengan
+    // isLowerCapped() di InputRealisasiKpi.vue.
+    isLowerCapped(indikator, rumus, divisi) {
+      if (/cap bobot/i.test(String(rumus || ''))) return true;
+      const div = String(divisi || '').toUpperCase();
+      return (
+        /pengendalian biaya/i.test(String(indikator || '')) &&
+        /after\s*sales/i.test(div)
+      );
+    },
+    kpiAchCalc(indikator, ach, target, bobot, divisi, rumus) {
       const t = Number(target);
       const b = Number(bobot);
       if (ach === null || !t || Number.isNaN(b)) return null;
       const nama = String(indikator || '');
       const div = String(divisi || '').toUpperCase();
+      if (this.isLowerCapped(nama, rumus, div)) {
+        return ach <= t ? b : Math.min(b, (t / ach) * b);
+      }
       const stokOpnameLnd =
         /stock opname/i.test(nama) && (div === 'LND' || /logistic/i.test(div));
       if (stokOpnameLnd) {
@@ -1030,6 +1049,7 @@ export default {
             cabang: r.cabang || '',
             target: r.target,
             bobot: r.bobot,
+            rumus: r.rumus,
             schedule: r.schedule,
             months: {},
           });
@@ -1044,6 +1064,7 @@ export default {
         ) {
           item.target = r.target;
           item.bobot = r.bobot;
+          item.rumus = r.rumus;
           item.schedule = r.schedule;
         }
       });
@@ -1062,6 +1083,7 @@ export default {
           item.target,
           item.bobot,
           g.divisi,
+          item.rumus,
         );
         if (v === null) return;
         sum += v;
@@ -1093,6 +1115,7 @@ export default {
             item.target,
             item.bobot,
             g.divisi,
+            item.rumus,
           );
           if (v === null) return;
           s += v;
@@ -1138,6 +1161,7 @@ export default {
         row.target,
         row.bobot,
         row.divisi,
+        row.rumus,
       );
     },
     // Desimal sel realisasi bulan. Default 2; Stock Opname divisi LND memakai 3
