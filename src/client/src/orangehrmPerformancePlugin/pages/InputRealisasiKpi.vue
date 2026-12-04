@@ -917,7 +917,7 @@ export default {
         {
           id: 'ach_target',
           label:
-            '(Achievement/Target) x Bobot (Semakin Besar angkanya Semakin Baik)',
+            '(Achievement/Target) x Bobot (Semakin besar angkanya Semakin baik)',
         },
         {
           id: 'target_ach_bobot',
