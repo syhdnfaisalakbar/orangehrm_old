@@ -55,10 +55,10 @@
       <div v-if="ytdValue !== null" class="orangehrm-gauge-card">
         <div class="orangehrm-gauge-header">
           <oxd-text tag="p" class="orangehrm-gauge-title">
-            Pencapaian Divisi
+            KPI Ach seluruh divisi
           </oxd-text>
           <oxd-text tag="p" class="orangehrm-gauge-sub">
-            KPI Ach seluruh divisi ({{ periodeGaugeLabel }})
+            ({{ periodeGaugeLabel }})
           </oxd-text>
         </div>
 
