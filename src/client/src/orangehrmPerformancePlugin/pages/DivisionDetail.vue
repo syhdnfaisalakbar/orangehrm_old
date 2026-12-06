@@ -546,11 +546,11 @@ export default {
       });
       return Array.from(set).sort();
     },
-    // Gauge = rantai rata-rata resmi (keputusan Pak 2026-11-25, disamakan dengan
-    // Dashboard Divisi): indikator -> bulan (rata-rata indikator terisi) ->
-    // tahun (rata-rata bulan terisi) DI DALAM satu divisi, lalu dirata-rata
-    // antar divisi. Bulan/tahun yang kosong tidak jadi pembagi.
-    // Filter Bulan menyempitkan ke satu bulan (nilainya sama dengan satu batang).
+    // Gauge = angka kolom AVG KPI Ach (baris KPI Ach) pada tabel (permintaan Pak
+    // 2026-12-05). Per divisi: divAchAvg() = jumlah AVG KPI Ach tiap indikator,
+    // persis kolom AVG KPI Ach. Bila beberapa divisi terpilih, dirata-rata antar
+    // divisi (tiap divisi berbobot sama). Filter Bulan menyempitkan ke satu bulan
+    // (divAchMonth = isi sel bulan baris KPI Ach).
     ytdValue() {
       const tahun = this.chartTahun;
       if (tahun === null) return null;
@@ -564,19 +564,14 @@ export default {
       if (!rows.length) return null;
       const map = this.achGroupMap(rows);
       const bln = this.activeBulan;
-      const months =
-        bln === 'all' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [bln];
       const nilaiDivisi = [];
       map.forEach((g) => {
-        const perBulan = [];
-        months.forEach((m) => {
-          const ym = `${tahun}-${String(m).padStart(2, '0')}`;
-          const v = this.divMonthAchAvg(g, ym);
-          if (v === null) return;
-          perBulan.push(v);
-        });
-        if (!perBulan.length) return;
-        nilaiDivisi.push(perBulan.reduce((a, b) => a + b, 0) / perBulan.length);
+        const v =
+          bln === 'all'
+            ? this.divAchAvg(g, [String(tahun)])
+            : this.divAchMonth(g, `${tahun}-${String(bln).padStart(2, '0')}`);
+        if (v === null) return;
+        nilaiDivisi.push(v);
       });
       if (!nilaiDivisi.length) return null;
       const avg = nilaiDivisi.reduce((a, b) => a + b, 0) / nilaiDivisi.length;
@@ -592,8 +587,8 @@ export default {
         this.tahunLabel === 'Semua Tahun' &&
         this.bulanLabel === 'Semua Bulan'
       )
-        return 'Rata-rata Achievement seluruh divisi (semua periode)';
-      return `Rata-rata Achievement seluruh divisi (${this.bulanLabel}, ${this.tahunLabel})`;
+        return 'KPI Ach seluruh divisi (semua periode)';
+      return `KPI Ach seluruh divisi (${this.bulanLabel}, ${this.tahunLabel})`;
     },
     ytdStatus() {
       return this.ytdValue === null ? null : statusColor(this.ytdValue);
@@ -708,14 +703,12 @@ export default {
     chartTitle() {
       const thn = this.chartTahun;
       const bln = this.activeBulan;
-      if (thn === null) return 'Rata-rata Achievement';
+      if (thn === null) return 'KPI Ach';
       if (bln !== 'all') {
         const ym = `${thn}-${String(bln).padStart(2, '0')}`;
-        return `Rata-rata Achievement — ${this.formatPeriode(
-          ym,
-        )} (rata-rata per divisi)`;
+        return `KPI Ach — ${this.formatPeriode(ym)} (rata-rata per divisi)`;
       }
-      return `Rata-rata Achievement per Bulan (rata-rata per divisi, ${thn})`;
+      return `KPI Ach per Bulan (rata-rata per divisi, ${thn})`;
     },
     // ==== Tabel gaya tahunan (permintaan Pak 2026-11-19) ====
     // Kolom & isi mengikuti tabel Input Realisasi KPI (12 kolom bulan + AVG KPI
@@ -950,7 +943,9 @@ export default {
         const ym = `${tahun}-${String(i + 1).padStart(2, '0')}`;
         const values = [];
         map.forEach((g) => {
-          const v = this.divMonthAchAvg(g, ym);
+          // Bar = isi sel bulan baris KPI Ach (jumlah KPI Ach tiap indikator),
+          // dirata-rata antar divisi bila lebih dari satu divisi.
+          const v = this.divAchMonth(g, ym);
           if (v !== null) values.push(v);
         });
         if (!values.length) {
