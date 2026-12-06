@@ -641,7 +641,9 @@
                       <span>{{ yGroupAvgAchDisplay(g) }}</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      <span>{{ yGroupScoreDisplay(g) }}</span>
+                      <span :class="skorClassOf(yGroupScore(g))">{{
+                        yGroupScoreDisplay(g)
+                      }}</span>
                     </td>
                     <td></td>
                   </tr>
