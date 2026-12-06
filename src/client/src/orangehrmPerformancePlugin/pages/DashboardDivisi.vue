@@ -234,7 +234,7 @@
                 </td>
               </tr>
               <tr class="orangehrm-total-row">
-                <td class="orangehrm-bold">Total KPI Ach Rata-rata</td>
+                <td class="orangehrm-bold">Total AVG KPI Ach</td>
                 <td class="orangehrm-num orangehrm-bold">
                   <span :class="skorClass(totalSkorRataRata)">{{
                     totalSkorDisplay
