@@ -211,7 +211,7 @@
             <thead>
               <tr>
                 <th style="width: 34%">Divisi</th>
-                <th style="width: 33%">KPI Ach {{ periodeLabel }}</th>
+                <th style="width: 33%">KPI Ach</th>
                 <th style="width: 33%">Status</th>
               </tr>
             </thead>
