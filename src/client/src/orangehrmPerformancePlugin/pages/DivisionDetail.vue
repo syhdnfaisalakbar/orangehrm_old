@@ -298,7 +298,7 @@
                     </td>
                   </tr>
                   <tr class="orangehrm-total-row">
-                    <td class="orangehrm-bold">TOTAL</td>
+                    <td class="orangehrm-bold">KPI Ach</td>
                     <td></td>
                     <td></td>
                     <td></td>
@@ -318,7 +318,7 @@
                       <span>{{ groupAvgAch(g) }}</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      {{ groupAvg(g) }}
+                      <span :class="groupAvgClass(g)">{{ groupAvg(g) }}</span>
                     </td>
                   </tr>
                 </template>
@@ -1194,21 +1194,23 @@ export default {
       }
       return filled ? `${(sum / months.length).toFixed(2)}%` : '—';
     },
-    // Sel bulan baris TOTAL — SAMA dengan Input Realisasi KPI (2026-11-20):
-    // rata-rata ACHIEVEMENT semua indikator pada bulan itu
-    // (achievement ÷ target × 100, maks 100) ÷ jumlah indikator yang terisi.
+    // Sel bulan baris KPI Ach — SAMA dengan Input Realisasi KPI (commit d79bea6):
+    // JUMLAH KPI Ach tiap indikator bulan itu (rumus popup klip / kpiAchCalc,
+    // termasuk aturan "Semakin kecil" & aturan khusus). Satuannya poin bobot,
+    // jadi maksimum = total bobot divisi. Indikator kosong bulan itu = 0 poin;
+    // bulan tanpa nilai sama sekali → '—'.
     groupMonth(g, m) {
       let sum = 0;
-      let count = 0;
+      let filled = false;
       for (const y of g.rows) {
-        const v = this.achPctOf(y, m);
-        if (v === null) continue;
-        sum += v;
-        count += 1;
+        const k = this.kpiAchOfRow(y, m);
+        if (k === null) continue;
+        sum += k;
+        filled = true;
       }
-      return count ? `${(sum / count).toFixed(2)}%` : '—';
+      return filled ? `${sum.toFixed(2)}%` : '—';
     },
-    groupAvg(g) {
+    groupAvgValue(g) {
       let sum = 0;
       let filled = false;
       for (const y of g.rows) {
@@ -1226,7 +1228,16 @@ export default {
         sum += s / months.length;
         filled = true;
       }
-      return filled ? `${sum.toFixed(2)}%` : '—';
+      return filled ? sum : null;
+    },
+    groupAvg(g) {
+      const v = this.groupAvgValue(g);
+      return v === null ? '—' : `${v.toFixed(2)}%`;
+    },
+    // Warna angka AVG KPI Ach baris KPI Ach: >=100 biru, >=90 hijau,
+    // >=80 kuning, <80 merah (sama dengan Input Realisasi KPI).
+    groupAvgClass(g) {
+      return this.achClassOf(this.groupAvgValue(g));
     },
     // ==== Kolom AVG Ach (sama persis dengan Input Realisasi KPI) ====
     // Ach bulan = achievement ÷ target × 100, maks 100 (indikator ber-rumus
