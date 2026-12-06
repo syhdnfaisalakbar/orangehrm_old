@@ -58,7 +58,7 @@
             Pencapaian Divisi
           </oxd-text>
           <oxd-text tag="p" class="orangehrm-gauge-sub">
-            Rata-rata seluruh divisi ({{ periodeGaugeLabel }})
+            KPI Ach seluruh divisi ({{ periodeGaugeLabel }})
           </oxd-text>
         </div>
 
@@ -151,8 +151,7 @@
       <div v-if="chartData.length" class="orangehrm-chart-card">
         <div class="orangehrm-chart-header">
           <oxd-text tag="p" class="orangehrm-chart-title">
-            Rata-rata Skor KPI per Bulan (rata-rata per divisi,
-            {{ chartTahun }})
+            KPI Ach per Bulan (rata-rata per divisi, {{ chartTahun }})
           </oxd-text>
           <div class="orangehrm-chart-legend">
             <span class="chart-legend-item">
@@ -212,7 +211,7 @@
             <thead>
               <tr>
                 <th style="width: 34%">Divisi</th>
-                <th style="width: 33%">Skor {{ periodeLabel }}</th>
+                <th style="width: 33%">KPI Ach {{ periodeLabel }}</th>
                 <th style="width: 33%">Status</th>
               </tr>
             </thead>
@@ -235,7 +234,7 @@
                 </td>
               </tr>
               <tr class="orangehrm-total-row">
-                <td class="orangehrm-bold">Total Skor Rata-rata</td>
+                <td class="orangehrm-bold">Total KPI Ach Rata-rata</td>
                 <td class="orangehrm-num orangehrm-bold">
                   <span :class="skorClass(totalSkorRataRata)">{{
                     totalSkorDisplay
@@ -518,36 +517,55 @@ export default {
       if (id === 'all') return this.rowsTahun;
       return this.rowsTahun.filter((r) => r.divisi === id);
     },
-    // Rantai rata-rata resmi (disamakan dengan Division Detail, permintaan Pak
-    // 2026-11-25): sel -> bulan (rata-rata indikator terisi bulan itu) -> tahun
-    // (rata-rata bulan terisi, per divisi). Angka per divisi di tabel & gauge
-    // diambil dari sini, jadi tidak lagi rata-rata per sel.
-    // Struktur: Map(divisi -> [skor bulanan yang terisi]).
-    divisiMonthScores() {
-      const perDivisi = new Map(); // divisi -> Map(ym -> Map(kunci indikator -> skor))
+    // ==== KPI Ach (permintaan Pak 2026-12-05) ====
+    // Sumber tunggal tabel, gauge, dan grafik: KPI Ach per indikator.
+    // Struktur: Map(divisi -> Map(kunci indikator+cabang -> {schedule, months}))
+    // months = Map('YYYY-MM' -> KPI Ach indikator bulan itu).
+    divisiAchMap() {
+      const perDivisi = new Map();
       for (const r of this.divisiRows) {
-        if (!/^\d{4}-\d{2}$/.test(String(r.periode || ''))) continue;
-        const skor = this.computeScoreOf(r);
-        if (skor === null) continue;
-        // Kunci sama dengan achGroupMap() di Division Detail: cabang + nama
-        // indikator, supaya satu indikator pada satu bulan hanya dihitung sekali.
+        const ym = String(r.periode || '');
+        if (!/^\d{4}-\d{2}$/.test(ym)) continue;
+        const k = this.kpiAchRow(r);
+        if (k === null) continue;
         const kunci = `${String(r.cabang || '').toLowerCase()}|${String(
           r.indikator || '',
         )
           .trim()
           .toLowerCase()}`;
         if (!perDivisi.has(r.divisi)) perDivisi.set(r.divisi, new Map());
-        const bulanMap = perDivisi.get(r.divisi);
-        if (!bulanMap.has(r.periode)) bulanMap.set(r.periode, new Map());
-        bulanMap.get(r.periode).set(kunci, skor);
+        const items = perDivisi.get(r.divisi);
+        if (!items.has(kunci)) {
+          items.set(kunci, {
+            indikator: r.indikator,
+            schedule: r.schedule,
+            months: new Map(),
+          });
+        }
+        const it = items.get(kunci);
+        // Metadata dari setup dengan jadwal terpanjang (setup umum).
+        if (
+          this.scheduleMonthsOf(r.schedule).length >
+          this.scheduleMonthsOf(it.schedule).length
+        ) {
+          it.schedule = r.schedule;
+          it.indikator = r.indikator;
+        }
+        it.months.set(ym, k);
       }
-      const hasil = new Map(); // divisi -> Map(ym -> rata-rata bulan itu)
-      perDivisi.forEach((bulanMap, divisi) => {
+      return perDivisi;
+    },
+    // Sel bulan baris KPI Ach per divisi: JUMLAH KPI Ach semua indikator bulan itu
+    // (maks = total bobot divisi). Dipakai grafik batang & baris KPI Ach tabel.
+    divisiMonthScores() {
+      const hasil = new Map();
+      this.divisiAchMap.forEach((items, divisi) => {
         const perBulan = new Map();
-        bulanMap.forEach((itemMap, ym) => {
-          const nilai = Array.from(itemMap.values());
-          if (!nilai.length) return;
-          perBulan.set(ym, nilai.reduce((a, b) => a + b, 0) / nilai.length);
+        items.forEach((it) => {
+          it.months.forEach((v, ym) => {
+            if (v === null || v === undefined) return;
+            perBulan.set(ym, (perBulan.get(ym) || 0) + v);
+          });
         });
         hasil.set(divisi, perBulan);
       });
@@ -589,18 +607,13 @@ export default {
         const filledInd = Array.from(g.unique.values()).filter(
           (u) => u.hasRealisasi,
         ).length;
-        // Skor divisi = rata-rata angka BULANAN (bukan per sel), sama dengan
-        // gauge Division Detail. Lihat divisiMonthScores().
-        const bulanMap = this.divisiMonthScores.get(g.divisi);
-        const perBulan = bulanMap ? Array.from(bulanMap.values()) : [];
+        // Skor divisi = KPI Ach (kolom AVG KPI Ach, permintaan Pak 2026-12-05).
         return {
           divisi: g.divisi,
           count: g.count,
           totalBobot: g.totalBobot,
           filled: filledInd,
-          avgSkor: perBulan.length
-            ? perBulan.reduce((a, b) => a + b, 0) / perBulan.length
-            : null,
+          avgSkor: this.divisiAchColumn(g.divisi),
         };
       });
     },
@@ -840,6 +853,104 @@ export default {
       const s = this.computeScoreOf(r);
       return s === null ? '—' : s.toFixed(1) + '%';
     },
+    // Bulan-bulan jadwal indikator (Bulanan 12, Triwulan [3,6,9,12],
+    // Semester [6,12], Annual [12]) — sama dengan DivisionDetail.vue.
+    scheduleMonthsOf(schedule) {
+      const s = String(schedule || '').toLowerCase();
+      if (s.startsWith('triwulan') || s.includes('quarter'))
+        return [3, 6, 9, 12];
+      if (s.startsWith('semester')) return [6, 12];
+      if (s.startsWith('annual') || s.startsWith('tahunan')) return [12];
+      return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    },
+    // Rumus "makin kecil makin baik" dengan cap bobot — HARUS sama dengan
+    // isLowerCapped() di InputRealisasiKpi.vue & DivisionDetail.vue.
+    isLowerCapped(indikator, rumus, divisi) {
+      if (/semakin kecil|cap bobot/i.test(String(rumus || ''))) return true;
+      const div = String(divisi || '').toUpperCase();
+      return (
+        /pengendalian biaya/i.test(String(indikator || '')) &&
+        /after\s*sales/i.test(div)
+      );
+    },
+    // KPI Ach per indikator — HARUS sama dengan kpiAchCalc() (DivisionDetail)
+    // dan kpiAchOfPopup() (InputRealisasiKpi), termasuk aturan khusus:
+    // Pengendalian Piutang Overdue (ach <= 2 → bobot penuh) dan Stock Opname LND
+    // (realisasi <= target → bobot penuh).
+    kpiAchCalc(indikator, ach, target, bobot, divisi, rumus) {
+      const t = Number(target);
+      const b = Number(bobot);
+      if (ach === null || !t || Number.isNaN(b)) return null;
+      const nama = String(indikator || '');
+      const div = String(divisi || '').toUpperCase();
+      if (this.isLowerCapped(nama, rumus, div)) {
+        return ach <= t ? b : Math.min(b, (t / ach) * b);
+      }
+      const stokOpnameLnd =
+        /stock opname/i.test(nama) && (div === 'LND' || /logistic/i.test(div));
+      if (stokOpnameLnd) {
+        return ach <= t ? b : Math.min(b, (t / ach) * b);
+      }
+      if (/pengendalian piutang overdue/i.test(nama)) {
+        return ach <= 2 ? b : Math.min(b, (t / ach) * b);
+      }
+      return ach >= t ? b : (ach / t) * b;
+    },
+    achValueOfRow(r) {
+      const raw = String(r.realisasi ?? '').trim();
+      if (raw === '') return null;
+      const n = Number(raw.replace(',', '.'));
+      return Number.isNaN(n) ? null : n;
+    },
+    kpiAchRow(r) {
+      return this.kpiAchCalc(
+        r.indikator,
+        this.achValueOfRow(r),
+        r.target,
+        r.bobot,
+        r.divisi,
+        r.rumus,
+      );
+    },
+    // Kolom AVG KPI Ach per divisi: jumlah AVG KPI Ach tiap indikator
+    // (Σ KPI Ach bulan jadwal ÷ jumlah bulan jadwal). Bila data mencakup beberapa
+    // tahun, dihitung per tahun lalu dirata-rata antar tahun.
+    divisiAchColumn(divisi) {
+      const items = this.divisiAchMap.get(divisi);
+      if (!items) return null;
+      const years = new Set();
+      items.forEach((it) => {
+        it.months.forEach((v, ym) => {
+          if (v !== null && v !== undefined) years.add(ym.slice(0, 4));
+        });
+      });
+      if (!years.size) return null;
+      const perTahun = [];
+      Array.from(years)
+        .sort()
+        .forEach((y) => {
+          let sum = 0;
+          let filled = false;
+          items.forEach((it) => {
+            const sched = this.scheduleMonthsOf(it.schedule);
+            let s = 0;
+            let f = false;
+            sched.forEach((m) => {
+              const v = it.months.get(`${y}-${String(m).padStart(2, '0')}`);
+              if (v === null || v === undefined) return;
+              s += v;
+              f = true;
+            });
+            if (!f) return;
+            sum += s / sched.length;
+            filled = true;
+          });
+          if (filled) perTahun.push(sum);
+        });
+      if (!perTahun.length) return null;
+      return perTahun.reduce((a, b) => a + b, 0) / perTahun.length;
+    },
+
     computeScoreOf(r) {
       if (
         r.realisasi === null ||
