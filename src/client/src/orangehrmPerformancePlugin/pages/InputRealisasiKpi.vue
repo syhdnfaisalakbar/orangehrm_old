@@ -166,7 +166,7 @@
               </oxd-grid-item>
               <oxd-grid-item>
                 <oxd-input-field
-                  v-model.number="addForm.target"
+                  v-model="addForm.target"
                   :label="'Target'"
                   required
                   :rules="rules.target"
@@ -281,7 +281,7 @@
             <oxd-grid :cols="3" class="orangehrm-full-width-grid">
               <oxd-grid-item>
                 <oxd-input-field
-                  v-model.number="editForm.target"
+                  v-model="editForm.target"
                   :label="'Target'"
                   required
                   :rules="rules.target"
@@ -524,7 +524,7 @@
                       }}</span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      {{ yTarget(y) }}{{ y.satuan }}
+                      {{ fmtTarget(yTarget(y)) }}{{ y.satuan }}
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
                       {{ yBobot(y) }}%
@@ -709,6 +709,20 @@ const numberBetweenMinMax = (min, max) => (value) => {
     value === '' || value === null || value === undefined ? NaN : Number(value);
   if (Number.isNaN(v)) return `Should be a number between ${min}-${max}`;
   return (v >= min && v <= max) || `Should be a number between ${min}-${max}`;
+};
+
+// Format angka Target untuk TAMPILAN. Bilangan bulat tampil apa adanya, pecahan
+// minimal 2 desimal (maks 3; desimal ke-3 dibuang kalau nol) — supaya target
+// yang diisi "0.20" tidak tampil "0.2" (permintaan Pak 2026-12-07).
+// Contoh: 90 -> "90", 0.2 -> "0.20", 0.25 -> "0.25", 0.025 -> "0.025",
+// 0.002 -> "0.002", 2.000 -> "2".
+const fmtTargetValue = (v) => {
+  if (v === null || v === undefined || String(v).trim() === '') return '';
+  const n = Number(String(v).replace(',', '.'));
+  if (!Number.isFinite(n)) return String(v);
+  if (Number.isInteger(n)) return String(n);
+  const s3 = n.toFixed(3);
+  return s3.endsWith('0') ? n.toFixed(2) : s3;
 };
 
 // Nama bulan Indonesia (dipakai format periode & label jadwal penginputan).
@@ -1187,7 +1201,9 @@ export default {
         divisi: y.divisi,
         cabang: y.cabang || '-',
         bulan: `${MONTH_NAMES[s.m - 1]} ${this.applied.year}`,
-        target: num(target, satuan ? ` ${satuan}` : ''),
+        target: `${fmtTargetValue(target)}${
+          satuan && String(target).trim() !== '' ? ` ${satuan}` : ''
+        }`,
         bobot: num(bobot, '%'),
         ach: num(ach, satuan ? ` ${satuan}` : ''),
         achPct: pct === null ? '—' : `${Math.round(pct * 100) / 100}%`,
@@ -1723,6 +1739,11 @@ export default {
     // target/bobot/total baru berubah setelah pengajuan di-approve admin.
     yBobot(y) {
       return y.ref.bobot;
+    },
+    // Angka Target di tabel & form: pakai fmtTargetValue supaya "0.20" tidak
+    // tampil "0.2" (permintaan Pak 2026-12-07).
+    fmtTarget(v) {
+      return fmtTargetValue(v);
     },
     yTarget(y) {
       return y.ref.target;
@@ -2987,7 +3008,7 @@ export default {
           null,
         cabang: r.cabang || 'HO',
         bobot: d ? d.bobot : r.bobot,
-        target: d ? d.target : r.target,
+        target: fmtTargetValue(d ? d.target : r.target),
         schedule: this.scheduleToOption(d ? d.schedule : r.schedule),
       };
       this.showEdit = true;
