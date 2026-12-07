@@ -2103,8 +2103,10 @@ export default {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.5rem;
-  margin: 1rem 0 0.4rem;
-  padding-top: 0.75rem;
+  /* Jarak antar dua tabel (permintaan Pak 2026-12-07 lanjutan): tabel
+     achievement dan tabel KPI Ach diberi ruang lebih lega + garis pemisah. */
+  margin: 2rem 0 0.6rem;
+  padding-top: 1.1rem;
   border-top: 1px dashed #e4e6ea;
 
   .orangehrm-subtable-judul {
