@@ -1619,10 +1619,17 @@ export default {
       const r2 = Math.round(n * 100) / 100;
       return Math.abs(n - r2) < 1e-9 ? r2.toFixed(2) : String(n);
     },
-    // Hanya izinkan angka + satu titik desimal, maksimal 2 desimal.
+    // Hanya izinkan angka + satu titik desimal, maksimal 6 desimal. Tanda minus
+    // di depan dipertahankan (permintaan Pak 2026-12-07: Bad Stock Ratio FNA
+    // April bisa negatif, mis. -0.08).
     onAchInput(y, m, ev) {
-      let v = String(ev.target.value).replace(',', '.');
-      v = v.replace(/[^0-9.]/g, '');
+      let v = String(ev.target.value)
+        .replace(/[\u2212\u2013]/g, '-')
+        .replace(',', '.');
+      v = v.replace(/[^0-9.-]/g, '');
+      const neg = v.startsWith('-');
+      v = v.replace(/-/g, '');
+      if (neg) v = '-' + v;
       const parts = v.split('.');
       if (parts.length > 2) v = `${parts[0]}.${parts.slice(1).join('')}`;
       if (v.includes('.')) {
