@@ -323,11 +323,9 @@
           </div>
           <!-- Tabel kedua: KPI Ach per bulan (permintaan Pak 2026-12-07).
                Data & baris sama dengan tabel di atas, tetapi sel bulan berisi
-               KPI Ach indikator (poin bobot). Kolom rata-rata AVG KPI Ach
-               DIHAPUS (permintaan Pak 2026-12-07 lanjutan: angka paling kanan
-               seperti 41.67% / 20.83% tidak ditampilkan). Nilai baris TOTAL
-               bulan = JUMLAH KPI Ach indikator bulan itu, sama dengan baris
-               "KPI Ach" di Input Realisasi KPI. -->
+               KPI Ach indikator (poin bobot) dan kolom akhir hanya AVG KPI Ach.
+               Nilai baris TOTAL bulan = JUMLAH KPI Ach indikator bulan itu,
+               sama dengan baris "KPI Ach" di Input Realisasi KPI. -->
           <div class="orangehrm-subtable-title">
             <span class="orangehrm-subtable-judul">KPI Ach per Bulan</span>
             <span class="orangehrm-subtable-sub">
@@ -352,6 +350,7 @@
                   >
                     {{ mb }}
                   </th>
+                  <th class="orangehrm-month-head">AVG KPI Ach</th>
                 </tr>
               </thead>
               <tbody>
@@ -386,6 +385,9 @@
                       }}</span>
                       <span v-else class="orangehrm-month-empty">—</span>
                     </td>
+                    <td class="orangehrm-num orangehrm-bold">
+                      {{ rowAvg(y) }}
+                    </td>
                   </tr>
                   <tr class="orangehrm-total-row">
                     <td class="orangehrm-bold">KPI Ach</td>
@@ -403,6 +405,9 @@
                       class="orangehrm-num orangehrm-bold"
                     >
                       {{ groupMonth(g, m) }}
+                    </td>
+                    <td class="orangehrm-num orangehrm-bold">
+                      <span :class="groupAvgClass(g)">{{ groupAvg(g) }}</span>
                     </td>
                   </tr>
                 </template>
