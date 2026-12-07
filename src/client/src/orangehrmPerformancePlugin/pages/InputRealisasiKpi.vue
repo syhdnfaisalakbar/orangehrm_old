@@ -1022,30 +1022,18 @@ export default {
       const found = this.scheduleOptions.find((o) => o.id == sch);
       return found ? found.label : '';
     },
-    // Opsi Periode untuk modal Add, disesuaikan dengan Schedule:
-    //   Triwulan -> hanya bulan ke-3 triwulan (Maret/Juni/September/Desember)
-    //   Semester -> hanya bulan ke-6 (Juni/Desember)
-    //   lainnya  -> semua periode (perilaku lama)
-    // Untuk jadwal periodik, daftar dimulai dari bulan jadwal BERIKUTNYA
-    // (bukan 12 bulan ke belakang), supaya tidak muncul periode lampau seperti
-    // Desember 2025 saat sekarang Oktober 2026. Periode lampau tetap disertakan
-    // HANYA kalau sudah ada datanya (untuk koreksi / lihat histori).
-    // CATATAN: forwardPeriodeOptions() & existingPeriodeOptions() WAJIB di
-    // `methods` (bukan `computed`) karena dipanggil dengan parameter.
+    // Opsi Periode untuk modal Add. Sejak permintaan Pak 2026-12-07 dropdown ini
+    // HANYA berisi "Semua Periode" — opsi bulan jadwal ke depan dan periode
+    // lampau yang sudah ada datanya dihapus dari daftar. Satu indikator dibuat
+    // sekali untuk semua periode, sedangkan pengisian realisasinya tetap
+    // dibatasi jadwal lewat cellLocked() (Semester -> Juni & Desember,
+    // Triwulan -> Mar/Jun/Sep/Des, Annual -> Desember).
+    // Logika lama (forward = bulan jadwal ke depan, existing = periode lampau
+    // yang sudah ada datanya) sengaja DIBIARKAN di forwardPeriodeOptions() dan
+    // existingPeriodeOptions() supaya gampang diaktifkan lagi kalau Pak berubah
+    // pikiran — cukup kembalikan isi fungsi ini seperti sebelumnya.
     addPeriodeOptions() {
-      const months = this.scheduleMonths(this.addScheduleLabel);
-      const all = this.periodeOptions;
-      if (!months) return all;
-      const forward = this.forwardPeriodeOptions(months, 4);
-      const taken = new Set(forward.map((o) => o.id));
-      const existing = this.existingPeriodeOptions(months).filter(
-        (o) => !taken.has(o.id),
-      );
-      // "Semua Periode" TETAP disediakan untuk jadwal periodik (permintaan Pak
-      // 2026-11-25): satu indikator dibuat sekali untuk semua periode, sedangkan
-      // pengisian realisasinya tetap dibatasi jadwal lewat cellLocked()
-      // (Semester -> hanya Juni & Desember yang bisa diisi).
-      return [{id: '', label: 'Semua Periode'}, ...forward, ...existing];
+      return [{id: '', label: 'Semua Periode'}];
     },
     // Opsi divisi yang sedang dipilih di modal Add (bisa objek atau id/kode/label).
     addDivisiOption() {
