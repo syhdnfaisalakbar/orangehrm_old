@@ -255,7 +255,6 @@
                     {{ mb }}
                   </th>
                   <th class="orangehrm-month-head">AVG Ach</th>
-                  <th class="orangehrm-month-head">AVG KPI Ach</th>
                 </tr>
               </thead>
               <tbody>
@@ -298,7 +297,7 @@
                     </td>
                   </tr>
                   <tr class="orangehrm-total-row">
-                    <td class="orangehrm-bold">KPI Ach</td>
+                    <td class="orangehrm-bold">AVG Ach</td>
                     <td></td>
                     <td></td>
                     <td></td>
@@ -312,10 +311,100 @@
                       :key="`t-${g.key}-${m}`"
                       class="orangehrm-num orangehrm-bold"
                     >
-                      {{ groupMonth(g, m) }}
+                      {{ groupMonthAch(g, m) }}
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
                       <span>{{ groupAvgAch(g) }}</span>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <!-- Tabel kedua: KPI Ach per bulan (permintaan Pak 2026-12-07).
+               Data & baris sama dengan tabel di atas, tetapi sel bulan berisi
+               KPI Ach indikator (poin bobot) dan kolom akhir hanya AVG KPI Ach.
+               Nilai baris TOTAL bulan = JUMLAH KPI Ach indikator bulan itu,
+               sama dengan baris "KPI Ach" di Input Realisasi KPI. -->
+          <div class="orangehrm-subtable-title">
+            <span class="orangehrm-subtable-judul">KPI Ach per Bulan</span>
+            <span class="orangehrm-subtable-sub">
+              Nilai berbobot tiap indikator (maksimum = total bobot divisi)
+            </span>
+          </div>
+          <div class="orangehrm-table-wrap">
+            <table class="oxd-table-data orangehrm-kpi-year">
+              <thead>
+                <tr>
+                  <th style="width: 22%">Indikator</th>
+                  <th>Divisi</th>
+                  <th>Cabang</th>
+                  <th>Target</th>
+                  <th>Bobot</th>
+                  <th>Year</th>
+                  <th>Schedule</th>
+                  <th
+                    v-for="(mb, i) in monthLabels"
+                    :key="`kmh-${blk.year}-${i}`"
+                    class="orangehrm-month-head"
+                  >
+                    {{ mb }}
+                  </th>
+                  <th class="orangehrm-month-head">AVG KPI Ach</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="g in blk.groups" :key="`kg-${g.key}`">
+                  <tr v-for="y in g.rows" :key="`ky-${y.key}`">
+                    <td>
+                      <div class="orangehrm-indikator">{{ y.indikator }}</div>
+                    </td>
+                    <td>
+                      <span class="orangehrm-divisi">{{
+                        divisiName(y.divisi)
+                      }}</span>
+                    </td>
+                    <td>
+                      <span class="orangehrm-cabang">{{
+                        y.cabang || 'HO'
+                      }}</span>
+                    </td>
+                    <td class="orangehrm-num orangehrm-bold">
+                      {{ y.target }}{{ y.satuan }}
+                    </td>
+                    <td class="orangehrm-num orangehrm-bold">{{ y.bobot }}%</td>
+                    <td class="orangehrm-num orangehrm-bold">{{ blk.year }}</td>
+                    <td class="orangehrm-bold">{{ y.schedule }}</td>
+                    <td
+                      v-for="m in 12"
+                      :key="`kc-${y.key}-${m}`"
+                      class="orangehrm-num orangehrm-month-cell"
+                    >
+                      <span v-if="kpiAchCell(y, m) !== ''">{{
+                        kpiAchCell(y, m)
+                      }}</span>
+                      <span v-else class="orangehrm-month-empty">—</span>
+                    </td>
+                    <td class="orangehrm-num orangehrm-bold">
+                      {{ rowAvg(y) }}
+                    </td>
+                  </tr>
+                  <tr class="orangehrm-total-row">
+                    <td class="orangehrm-bold">KPI Ach</td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td class="orangehrm-num orangehrm-bold">
+                      {{ g.bobotTotal }}%
+                    </td>
+                    <td></td>
+                    <td></td>
+                    <td
+                      v-for="m in 12"
+                      :key="`kt-${g.key}-${m}`"
+                      class="orangehrm-num orangehrm-bold"
+                    >
+                      {{ groupMonth(g, m) }}
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
                       <span :class="groupAvgClass(g)">{{ groupAvg(g) }}</span>
@@ -1205,6 +1294,29 @@ export default {
       }
       return filled ? `${sum.toFixed(2)}%` : '—';
     },
+    // Sel bulan tabel KEDUA ("KPI Ach per Bulan"): nilai KPI Ach indikator itu
+    // pada bulan tersebut (poin bobot, 2 desimal). Kosong = '' supaya template
+    // menampilkan '—'. Nilainya sama dengan kpiAchOfPopup() di Input Realisasi
+    // KPI, jadi angkanya harus identik.
+    kpiAchCell(row, m) {
+      const v = this.kpiAchOfRow(row, m);
+      return v === null ? '' : `${v.toFixed(2)}%`;
+    },
+    // Sel bulan baris TOTAL tabel PERTAMA (achievement): rata-rata achievement
+    // indikator yang TERISI bulan itu (maks 100), bukan jumlah KPI Ach.
+    // Dipisah 2026-12-07 supaya isi tabel konsisten dengan sel indikatornya;
+    // jumlah KPI Ach per bulan kini ada di tabel kedua (groupMonth()).
+    groupMonthAch(g, m) {
+      let sum = 0;
+      let count = 0;
+      for (const y of g.rows) {
+        const v = this.achPctOf(y, m);
+        if (v === null) continue;
+        sum += v;
+        count += 1;
+      }
+      return count ? `${(sum / count).toFixed(2)}%` : '—';
+    },
     groupAvgValue(g) {
       let sum = 0;
       let filled = false;
@@ -1983,6 +2095,29 @@ export default {
   font-weight: 700;
   color: #303030;
   margin-bottom: 0.4rem;
+}
+
+/* Judul tabel kedua: KPI Ach per Bulan (permintaan Pak 2026-12-07) */
+.orangehrm-subtable-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 1rem 0 0.4rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed #e4e6ea;
+
+  .orangehrm-subtable-judul {
+    font-family: var(--oxd-interface-font-family, 'Nunito Sans', sans-serif);
+    font-size: 13px;
+    font-weight: 700;
+    color: #303030;
+  }
+
+  .orangehrm-subtable-sub {
+    font-size: 11px;
+    color: #64728c;
+  }
 }
 
 /* Pagination tabel indikator × 12 bulan (per grup divisi) */
