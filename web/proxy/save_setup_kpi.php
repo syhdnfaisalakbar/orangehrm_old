@@ -221,17 +221,27 @@ try {
             exit;
         }
 
+        // Kompatibilitas deploy: DB server lama mungkin belum punya kolom
+        // `tahun` (kode ter-deploy sebelum migrasi). Kalau belum ada, INSERT
+        // tanpa tahun supaya simpan indikator tetap jalan.
+        $hasTahun = false;
+        try {
+            $hasTahun = (bool)$pdo->query("SHOW COLUMNS FROM ohrm_kpi_setup LIKE 'tahun'")->fetchAll();
+        } catch (Exception $e) {
+            $hasTahun = false;
+        }
+        $colsTahun = $hasTahun ? ', tahun' : '';
+        $valsTahun = $hasTahun ? ', :tahun' : '';
         $ins = $pdo->prepare(
             "INSERT INTO ohrm_kpi_setup
-                (divisi, cabang, periode, tahun, indikator, pengukuran, rumus, target, satuan, bobot, schedule, lower_better, aktif, updated_at)
+                (divisi, cabang, periode{$colsTahun}, indikator, pengukuran, rumus, target, satuan, bobot, schedule, lower_better, aktif, updated_at)
              VALUES
-                (:divisi, :cabang, :periode, :tahun, :indikator, :pengukuran, :rumus, :target, :satuan, :bobot, :schedule, :lower, 1, NOW())"
+                (:divisi, :cabang, :periode{$valsTahun}, :indikator, :pengukuran, :rumus, :target, :satuan, :bobot, :schedule, :lower, 1, NOW())"
         );
-        $ins->execute([
+        $insParams = [
             ':divisi'      => $divisi,
             ':cabang'      => $cabang !== '' ? $cabang : null,
             ':periode'     => $periode !== '' ? $periode : null,
-            ':tahun'       => $tahun,
             ':indikator'   => $indikator,
             ':pengukuran'  => $pengukuran !== '' ? $pengukuran : $indikator,
             ':rumus'       => $rumus !== '' ? $rumus : ($lower ? '(Target ÷ Realisasi) × 100%' : '(Realisasi ÷ Target) × 100%'),
@@ -240,7 +250,11 @@ try {
             ':bobot'       => $bobot,
             ':schedule'    => $schedule,
             ':lower'       => $lower,
-        ]);
+        ];
+        if ($hasTahun) {
+            $insParams[':tahun'] = $tahun;
+        }
+        $ins->execute($insParams);
         $id = (int)$pdo->lastInsertId();
 
         echo json_encode([

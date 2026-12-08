@@ -115,9 +115,25 @@ try {
     // Baris flat: divisi × periode × cabang
     $curYm = date('Y-m');
     $rows = [];
+
+    // KOMTABILITAS DEPLOY: kode ini bisa jalan di DB yang BELUM punya kolom
+    // `tahun` (deploy kode sebelum migrasi). Dulu query langsung error
+    // "Unknown column 's.tahun'" sehingga tabel tampak kosong - data tidak
+    // hilang, hanya gagal dibaca. Sekarang: kalau kolom belum ada, pakai
+    // NULL AS tahun dan filter tahun dilewati (perilaku lama).
+    $hasTahun = false;
+    try {
+        $hasTahun = (bool)$pdo->query("SHOW COLUMNS FROM ohrm_kpi_setup LIKE 'tahun'")->fetchAll();
+    } catch (Exception $e) {
+        $hasTahun = false;
+    }
+    $tahunSelect = $hasTahun ? 's.tahun' : 'NULL AS tahun';
+    $tahunFilter = $hasTahun
+        ? "AND (:reqYear1 = '' OR s.tahun IS NULL OR s.tahun = :reqYear2)"
+        : "";
     $stmtSetup = $pdo->prepare(
         "SELECT s.id AS setup_id, s.cabang AS setup_cabang, s.periode AS setup_periode,
-                s.tahun, s.indikator, s.pengukuran, s.rumus, s.target, s.satuan,
+                {$tahunSelect}, s.indikator, s.pengukuran, s.rumus, s.target, s.satuan,
                 s.bobot, s.schedule, s.lower_better AS `lower`,
                 EXISTS(SELECT 1 FROM ohrm_kpi_setup_edit_request er
                        WHERE er.setup_id = s.id AND er.request_status = 'Menunggu') AS edit_pending,
@@ -157,11 +173,7 @@ try {
                )
                -- Permintaan Pak (2026-12-08): indikator punya TAHUN sendiri.
                -- Kalau tahun tidak dikirim (''), perilaku lama (semua tahun).
-               AND (
-                     :reqYear1 = ''
-                     OR s.tahun IS NULL
-                     OR s.tahun = :reqYear2
-               )
+               {$tahunFilter}
          ORDER BY s.id"
     );
     $stmtReal = $pdo->prepare(
@@ -200,14 +212,19 @@ try {
         }
 
         foreach ($periodes as $periode) {
-            $stmtSetup->execute([
+            // Parameter query setup — dibangun di sini karena $dept/$periode
+            // baru ada di dalam loop.
+            $setupParams = [
                 ':periode'  => $periode,
                 ':periode2' => $periode,
                 ':periode3' => $periode,
                 ':divisi'   => $dept,
-                ':reqYear1' => $reqYear,
-                ':reqYear2' => $reqYear,
-            ]);
+            ];
+            if ($hasTahun) {
+                $setupParams[':reqYear1'] = $reqYear;
+                $setupParams[':reqYear2'] = $reqYear;
+            }
+            $stmtSetup->execute($setupParams);
             $setups = $stmtSetup->fetchAll(PDO::FETCH_ASSOC);
             // Muat realisasi semua setup divisi+periode ini
             $realMap = []; // setup_id => cabang => row
@@ -280,7 +297,7 @@ try {
                         'divisi'      => $dept,
                         'cabang'      => $cab,
                         'periode'     => $periode,
-                        'tahun'       => $row['tahun'] !== null ? (int)$row['tahun'] : null,
+                        'tahun'       => isset($row['tahun']) && $row['tahun'] !== null ? (int)$row['tahun'] : null,
                         'setup_id'    => $sid,
                         'indikator'   => $row['indikator'],
                         'pengukuran'  => $row['pengukuran'],
