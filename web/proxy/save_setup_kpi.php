@@ -51,6 +51,9 @@ $satuan     = trim((string)($d['satuan'] ?? '%'));
 $bobot      = isset($d['bobot']) && $d['bobot'] !== '' ? (float)$d['bobot'] : null;
 $schedule   = trim((string)($d['schedule'] ?? 'Monthly'));
 $lower      = !empty($d['lower_better']) ? 1 : 0;
+// Tahun indikator (permintaan Pak 2026-12-08): kosong = tidak terikat tahun
+// (berlaku semua tahun). Kalau diisi wajib 4 digit yang wajar.
+$tahun      = isset($d['tahun']) && $d['tahun'] !== '' ? (int)$d['tahun'] : null;
 
 if ($divisi === '') {
     echo json_encode(['status'=>'error','message'=>'Divisi wajib diisi.']); exit;
@@ -67,6 +70,9 @@ if ($bobot === null || $bobot < 0 || $bobot > 100) {
 // Periode opsional. Jika diisi, wajib format YYYY-MM (null/'' = berlaku semua periode).
 if ($periode !== '' && !preg_match('/^\d{4}-\d{2}$/', $periode)) {
     echo json_encode(['status'=>'error','message'=>'Format Periode tidak valid (YYYY-MM).']); exit;
+}
+if ($tahun !== null && ($tahun < 2000 || $tahun > 2100)) {
+    echo json_encode(['status'=>'error','message'=>'Year tidak valid (2000-2100).']); exit;
 }
 
 try {
@@ -217,14 +223,15 @@ try {
 
         $ins = $pdo->prepare(
             "INSERT INTO ohrm_kpi_setup
-                (divisi, cabang, periode, indikator, pengukuran, rumus, target, satuan, bobot, schedule, lower_better, aktif, updated_at)
+                (divisi, cabang, periode, tahun, indikator, pengukuran, rumus, target, satuan, bobot, schedule, lower_better, aktif, updated_at)
              VALUES
-                (:divisi, :cabang, :periode, :indikator, :pengukuran, :rumus, :target, :satuan, :bobot, :schedule, :lower, 1, NOW())"
+                (:divisi, :cabang, :periode, :tahun, :indikator, :pengukuran, :rumus, :target, :satuan, :bobot, :schedule, :lower, 1, NOW())"
         );
         $ins->execute([
             ':divisi'      => $divisi,
             ':cabang'      => $cabang !== '' ? $cabang : null,
             ':periode'     => $periode !== '' ? $periode : null,
+            ':tahun'       => $tahun,
             ':indikator'   => $indikator,
             ':pengukuran'  => $pengukuran !== '' ? $pengukuran : $indikator,
             ':rumus'       => $rumus !== '' ? $rumus : ($lower ? '(Target ÷ Realisasi) × 100%' : '(Realisasi ÷ Target) × 100%'),

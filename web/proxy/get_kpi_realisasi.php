@@ -117,7 +117,7 @@ try {
     $rows = [];
     $stmtSetup = $pdo->prepare(
         "SELECT s.id AS setup_id, s.cabang AS setup_cabang, s.periode AS setup_periode,
-                s.indikator, s.pengukuran, s.rumus, s.target, s.satuan,
+                s.tahun, s.indikator, s.pengukuran, s.rumus, s.target, s.satuan,
                 s.bobot, s.schedule, s.lower_better AS `lower`,
                 EXISTS(SELECT 1 FROM ohrm_kpi_setup_edit_request er
                        WHERE er.setup_id = s.id AND er.request_status = 'Menunggu') AS edit_pending,
@@ -154,6 +154,13 @@ try {
                AND NOT EXISTS (
                    SELECT 1 FROM ohrm_kpi_setup_period_delete pd
                    WHERE pd.setup_id = s.id AND pd.periode = :periode
+               )
+               -- Permintaan Pak (2026-12-08): indikator punya TAHUN sendiri.
+               -- Kalau tahun tidak dikirim (''), perilaku lama (semua tahun).
+               AND (
+                     :reqYear1 = ''
+                     OR s.tahun IS NULL
+                     OR s.tahun = :reqYear2
                )
          ORDER BY s.id"
     );
@@ -198,6 +205,8 @@ try {
                 ':periode2' => $periode,
                 ':periode3' => $periode,
                 ':divisi'   => $dept,
+                ':reqYear1' => $reqYear,
+                ':reqYear2' => $reqYear,
             ]);
             $setups = $stmtSetup->fetchAll(PDO::FETCH_ASSOC);
             // Muat realisasi semua setup divisi+periode ini
@@ -271,6 +280,7 @@ try {
                         'divisi'      => $dept,
                         'cabang'      => $cab,
                         'periode'     => $periode,
+                        'tahun'       => $row['tahun'] !== null ? (int)$row['tahun'] : null,
                         'setup_id'    => $sid,
                         'indikator'   => $row['indikator'],
                         'pengukuran'  => $row['pengukuran'],

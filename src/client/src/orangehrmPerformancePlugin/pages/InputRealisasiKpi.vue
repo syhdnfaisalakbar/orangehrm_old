@@ -213,6 +213,22 @@
               </oxd-grid-item>
             </oxd-grid>
           </oxd-form-row>
+          <!-- Year indikator (permintaan Pak 2026-12-08): mengikat indikator ke
+               satu tahun, jadi tidak muncul di tahun lain. Wajib dipilih. -->
+          <oxd-form-row>
+            <oxd-grid :cols="2" class="orangehrm-full-width-grid">
+              <oxd-grid-item>
+                <oxd-input-field
+                  v-model="addForm.tahun"
+                  type="select"
+                  :label="'Year'"
+                  :options="yearPickOptions"
+                  required
+                  :rules="rules.tahun"
+                />
+              </oxd-grid-item>
+            </oxd-grid>
+          </oxd-form-row>
           <!-- Rumus Perhitungan Skor (permintaan Pak): menentukan arah rasio
                pencapaian yang dipakai menghitung kolom Skor indikator ini. -->
           <oxd-form-row>
@@ -544,7 +560,7 @@
                       {{ yBobot(y) }}%
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
-                      {{ applied.year }}
+                      {{ y.tahun || applied.year }}
                     </td>
                     <td class="orangehrm-bold">{{ ySchedule(y) }}</td>
                     <td
@@ -879,6 +895,8 @@ export default {
         bobot: null,
         schedule: 1,
         periode: null,
+        // Year indikator (permintaan Pak 2026-12-08). Kosong = wajib dipilih.
+        tahun: null,
         // Rumus Perhitungan Skor (opsi objek {id,label}); default opsi pertama.
         rumus: null,
       },
@@ -1095,13 +1113,23 @@ export default {
       const s = this.addBobotKonteks;
       return s ? s.total : 0;
     },
+    // Tahun yang sedang dipilih di modal +Add Indikator ('' = belum dipilih).
+    addYearId() {
+      const t = this.addForm.tahun;
+      if (!t) return '';
+      return typeof t === 'object' ? String(t.id || '') : String(t);
+    },
     addBobotKonteks() {
       const div = this.addDivisiOption;
       if (!div || !div.code) return null;
       const periode = this.addPeriodeId;
+      // Total bobot dihitung PER TAHUN: indikator tahun lain tidak ikut dihitung
+      // (permintaan Pak 2026-12-08). Baris tanpa tahun = berlaku semua tahun.
+      const th = this.addYearId;
       const sums = new Map();
       for (const r of this.rows) {
         if (r.divisi !== div.code) continue;
+        if (th && r.tahun && String(r.tahun) !== th) continue;
         const p = String(r.periode || '');
         if (periode && p !== periode) continue;
         if (!sums.has(p)) sums.set(p, {seen: new Set(), total: 0});
@@ -1133,6 +1161,7 @@ export default {
         indikator: [required, shouldNotExceedCharLength(255)],
         target: [required, numberBetweenMinMax(0.01, 1000000)],
         bobot: [required, numberShouldBeBetweenMinAndMaxValue(0, 100)],
+        tahun: [required],
         rumus: [required],
       };
     },
@@ -1243,7 +1272,20 @@ export default {
       const set = new Set([String(now - 1), String(now), String(now + 1)]);
       for (const r of this.rows) {
         if (r.periode) set.add(String(r.periode).slice(0, 4));
+        if (r.tahun) set.add(String(r.tahun));
       }
+      return Array.from(set)
+        .sort()
+        .reverse()
+        .map((y) => ({id: y, label: y}));
+    },
+    // Opsi dropdown Year di modal +Add Indikator: rentang now-2 .. now+3 plus
+    // tahun yang sudah ada di data, supaya indikator tahun depan bisa dibuat.
+    yearPickOptions() {
+      const now = new Date().getFullYear();
+      const set = new Set();
+      for (let i = -2; i <= 3; i += 1) set.add(String(now + i));
+      for (const o of this.yearOptions) set.add(String(o.id));
       return Array.from(set)
         .sort()
         .reverse()
@@ -1272,6 +1314,7 @@ export default {
               setup_id: r.setup_id,
               indikator: r.indikator,
               satuan: r.satuan || '',
+              tahun: r.tahun || null,
               ref: r,
               months: {},
             };
@@ -2893,6 +2936,8 @@ export default {
         bobot: null,
         schedule: this.scheduleOptions[0] || null,
         periode: this.addPeriodeOptions[0] || null,
+        // Year wajib dipilih manual (keputusan Pak 2026-12-08): default kosong.
+        tahun: null,
         rumus: null,
       };
     },
@@ -2922,6 +2967,18 @@ export default {
           ? f.cabang
           : this.locationOptions.find((o) => o.id == f.cabang);
       const per = f.periode && typeof f.periode === 'object' ? f.periode : null;
+      // Year wajib dipilih manual (keputusan Pak 2026-12-08).
+      const th =
+        f.tahun && typeof f.tahun === 'object'
+          ? f.tahun
+          : this.yearPickOptions.find((o) => String(o.id) === String(f.tahun));
+      if (!th || !th.id) {
+        this.$toast.error({
+          title: 'Year wajib dipilih',
+          message: 'Pilih Year indikator terlebih dahulu.',
+        });
+        return;
+      }
       const rumus = f.rumus && typeof f.rumus === 'object' ? f.rumus : null;
       if (!rumus) {
         this.$toast.error({
@@ -2959,6 +3016,7 @@ export default {
         divisi: this.divisiCode(div),
         cabang: cab && cab.label !== 'HO' ? cab.label : '',
         periode: per && per.id ? per.id : null,
+        tahun: Number(th.id),
         indikator: f.indikator,
         target: Number(f.target),
         bobot: Number(f.bobot),
