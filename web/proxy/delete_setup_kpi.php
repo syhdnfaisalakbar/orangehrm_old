@@ -22,8 +22,34 @@ $host = PROXY_DB_HOST; $dbname = PROXY_DB_NAME; $user = PROXY_DB_USER; $pass = P
 try {
     $pdo = new PDO("mysql:host=$host;dbname=$dbname;charset=utf8", $user, $pass);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    // Jangan menunggu 50 detik (default MySQL) kalau ada transaksi lain yang
+    // mengunci baris: gagal cepat supaya UI tidak menggantung, lalu diulang.
+    $pdo->exec("SET SESSION innodb_lock_wait_timeout = 8");
 } catch (PDOException $e) {
     echo json_encode(['status'=>'error','message'=>'Koneksi Database Gagal: '.$e->getMessage()]); exit;
+}
+
+/**
+ * Jalankan blok tulis dengan retry khusus lock (MySQL 1205 lock wait timeout /
+ * 1213 deadlock). Semua operasi di endpoint ini idempotent (INSERT IGNORE /
+ * DELETE), jadi aman diulang.
+ */
+function kpiWithLockRetry(callable $fn, int $tries = 3)
+{
+    $last = null;
+    for ($i = 1; $i <= $tries; $i++) {
+        try {
+            return $fn();
+        } catch (PDOException $e) {
+            $code = (int)($e->errorInfo[1] ?? 0);
+            if ($code !== 1205 && $code !== 1213) {
+                throw $e;
+            }
+            $last = $e;
+            usleep(400000 * $i); // 0.4s, 0.8s, ...
+        }
+    }
+    throw $last;
 }
 
 $raw = file_get_contents('php://input');
@@ -146,28 +172,35 @@ try {
         // Pengajuan approval yang masih 'Menunggu' ikut dibatalkan: nilai yang
         // dihapus berarti hilang dari antrian approval, begitu pula log prosesnya.
         $delLog = $pdo->prepare("DELETE FROM ohrm_kpi_approval_log WHERE setup_id = ? AND periode = ?");
-        $n = 0; $def = 0; $rowsR = 0; $cancelled = 0;
-        foreach ($allowed as $it) {
-            $sid = (int)$it['setup_id'];
-            $per = $it['periode'];
-            $pend = $pdo->prepare("SELECT COUNT(*) FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 AND approval_status = 'Menunggu'");
-            $pend->execute([$sid, $per]);
-            $cancelled += (int)$pend->fetchColumn();
-            $delR->execute([$sid, $per]);
-            $rowsR += $delR->rowCount();
-            $delH->execute([$sid, $per]);
-            $delLog->execute([$sid, $per]);
-            $sp = $setupPeriode[$sid] ?? null;
-            if ($sp !== null && $sp === $per) {
-                $delE->execute([$sid]);
-                $delM->execute([$sid]);
-                $delS->execute([$sid]);
-                $def++;
-            } else {
-                $insM->execute([$sid, $per, $emp > 0 ? $emp : null]);
+        $pend = $pdo->prepare("SELECT COUNT(*) FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 AND approval_status = 'Menunggu'");
+        // Dijalankan lewat retry: kalau baris sedang dikunci transaksi lain,
+        // MySQL 1205 ditangkap dan blok ini diulang (semua operasi idempotent).
+        [$n, $def, $rowsR, $cancelled] = kpiWithLockRetry(
+            function () use ($allowed, $setupPeriode, $emp, $pend, $delR, $delH, $delLog, $delE, $delM, $delS, $insM) {
+                $n = 0; $def = 0; $rowsR = 0; $cancelled = 0;
+                foreach ($allowed as $it) {
+                    $sid = (int)$it['setup_id'];
+                    $per = $it['periode'];
+                    $pend->execute([$sid, $per]);
+                    $cancelled += (int)$pend->fetchColumn();
+                    $delR->execute([$sid, $per]);
+                    $rowsR += $delR->rowCount();
+                    $delH->execute([$sid, $per]);
+                    $delLog->execute([$sid, $per]);
+                    $sp = $setupPeriode[$sid] ?? null;
+                    if ($sp !== null && $sp === $per) {
+                        $delE->execute([$sid]);
+                        $delM->execute([$sid]);
+                        $delS->execute([$sid]);
+                        $def++;
+                    } else {
+                        $insM->execute([$sid, $per, $emp > 0 ? $emp : null]);
+                    }
+                    $n++;
+                }
+                return [$n, $def, $rowsR, $cancelled];
             }
-            $n++;
-        }
+        );
         echo json_encode([
             'status'  => 'success',
             'message' => "$n indikator dihapus permanen ($rowsR nilai realisasi ikut terhapus, "
@@ -181,13 +214,29 @@ try {
 
     // Tulis penanda per-periode (idempoten)
     $ins = $pdo->prepare("INSERT IGNORE INTO ohrm_kpi_setup_period_delete (setup_id, periode, deleted_by) VALUES (?, ?, ?)");
-    $n = 0;
-    foreach ($allowed as $it) {
-        $ins->execute([$it['setup_id'], $it['periode'], $emp > 0 ? $emp : null]);
-        $n += $ins->rowCount();
-    }
+    $n = kpiWithLockRetry(
+        function () use ($allowed, $ins, $emp) {
+            $n = 0;
+            foreach ($allowed as $it) {
+                $ins->execute([$it['setup_id'], $it['periode'], $emp > 0 ? $emp : null]);
+                $n += $ins->rowCount();
+            }
+            return $n;
+        }
+    );
 
     echo json_encode(['status'=>'success','message'=>"$n indikator dihapus (periode terpilih).", 'deleted' => $n]);
 } catch (Exception $e) {
-    echo json_encode(['status'=>'error','message'=>'Gagal menghapus indikator: '.$e->getMessage()]);
+    $code = (int)($e->errorInfo[1] ?? 0);
+    if ($code === 1205 || $code === 1213) {
+        echo json_encode([
+            'status'  => 'error',
+            'message' => 'Data sedang dikunci proses lain (ada transaksi yang belum selesai) '
+                . 'sehingga penghapusan tidak bisa jalan. Tunggu beberapa detik lalu coba lagi; '
+                . 'kalau tetap gagal, buka web/proxy/kpi_lock_status.php untuk melihat dan '
+                . 'membersihkan transaksi yang menggantung.',
+        ]);
+    } else {
+        echo json_encode(['status'=>'error','message'=>'Gagal menghapus indikator: '.$e->getMessage()]);
+    }
 }

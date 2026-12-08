@@ -27,6 +27,8 @@ $host = PROXY_DB_HOST; $dbname = PROXY_DB_NAME; $user = PROXY_DB_USER; $pass = P
 try {
     $pdo = new PDO("mysql:host=$host;dbname=$dbname;charset=utf8", $user, $pass);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    // Gagal cepat kalau ada transaksi lain yang mengunci baris (default 50s).
+    try { $pdo->exec("SET SESSION innodb_lock_wait_timeout = 8"); } catch (Exception $e) {}
 } catch (PDOException $e) {
     echo json_encode(['status' => 'error', 'message' => 'Koneksi Database Gagal: ' . $e->getMessage()]);
     exit;
