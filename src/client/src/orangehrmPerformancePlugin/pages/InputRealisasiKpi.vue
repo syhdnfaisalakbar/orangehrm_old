@@ -547,8 +547,8 @@
         >
           <div class="orangehrm-kpi-summary">
             <oxd-text type="subtitle-2">
-              {{ yearRows.length }} indikator • {{ yearGroups.length }} divisi •
-              tahun {{ applied.year }}
+              {{ yearRows.length }} indikator •
+              {{ yearGroups.length }} divisi/cabang • tahun {{ applied.year }}
             </oxd-text>
             <span class="orangehrm-sumber-hint">
               Klik ikon &#128279; di dalam sel bulan untuk mengisi link Sumber
@@ -732,8 +732,16 @@
                   <tr class="orangehrm-total-row">
                     <td></td>
                     <td class="orangehrm-bold">KPI Ach</td>
-                    <td></td>
-                    <td></td>
+                    <td>
+                      <span class="orangehrm-divisi">{{
+                        divisiName(g.divisi)
+                      }}</span>
+                    </td>
+                    <td>
+                      <span class="orangehrm-cabang">{{
+                        g.cabang || 'HO'
+                      }}</span>
+                    </td>
                     <td></td>
                     <td class="orangehrm-num orangehrm-bold">
                       {{ yGroupBobot(g) }}%
@@ -1495,18 +1503,23 @@ export default {
       }
       return Array.from(map.values());
     },
-    // Grup per DIVISI (baris TOTAL BOBOT mengikuti divisi, bukan periode).
+    // Grup per DIVISI + CABANG (permintaan Pak 2026-12-08): baris KPI Ach /
+    // TOTAL BOBOT dipisah per cabang, jadi ADO punya satu baris untuk HO dan
+    // satu untuk Aceh — total bobot tiap cabang berdiri sendiri.
     yearGroups() {
       const map = new Map();
       for (const y of this.yearRows) {
-        if (!map.has(y.divisi)) {
-          map.set(y.divisi, {
-            key: `div-${y.divisi}`,
+        const cab = y.cabang || '';
+        const key = `${y.divisi}||${cab}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            key: `div-${y.divisi}-${cab || 'HO'}`,
             divisi: y.divisi,
+            cabang: cab,
             rows: [],
           });
         }
-        map.get(y.divisi).rows.push(y);
+        map.get(key).rows.push(y);
       }
       return Array.from(map.values());
     },
@@ -2569,7 +2582,7 @@ export default {
         matrix.push([
           'TOTAL',
           this.divisiName(g.divisi),
-          '',
+          g.cabang || 'HO',
           '',
           '',
           Math.round(this.yGroupBobot(g) * 100) / 100,
