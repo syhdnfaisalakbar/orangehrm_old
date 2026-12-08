@@ -307,6 +307,20 @@
               </oxd-grid-item>
             </oxd-grid>
           </oxd-form-row>
+          <oxd-form-row>
+            <oxd-grid :cols="1" class="orangehrm-full-width-grid">
+              <oxd-grid-item>
+                <oxd-input-field
+                  v-model="editForm.rumus"
+                  type="select"
+                  label="Rumus Perhitungan KPI Ach"
+                  :options="rumusOptions"
+                  required
+                  :rules="rules.rumus"
+                />
+              </oxd-grid-item>
+            </oxd-grid>
+          </oxd-form-row>
           <oxd-divider />
           <oxd-form-actions class="orangehrm-form-action">
             <required-text />
@@ -1119,6 +1133,7 @@ export default {
         indikator: [required, shouldNotExceedCharLength(255)],
         target: [required, numberBetweenMinMax(0.01, 1000000)],
         bobot: [required, numberShouldBeBetweenMinAndMaxValue(0, 100)],
+        rumus: [required],
       };
     },
     groups() {
@@ -2950,7 +2965,10 @@ export default {
         schedule: sch ? sch.label : 'Monthly',
         // Opsi "(Target / Pencapaian)" = indikator makin rendah makin baik
         // -> lower_better 1 (dipakai server & semua halaman utk hitung Skor).
-        lower_better: rumus.id === 'target_ach' ? 1 : 0,
+        // Catatan: id opsi yang benar adalah 'target_ach_bobot' (sebelumnya
+        // tertulis 'target_ach' sehingga pilihan "semakin kecil" tidak pernah
+        // tersimpan sebagai lower_better = 1).
+        lower_better: rumus.id === 'target_ach_bobot' ? 1 : 0,
         rumus: rumus.label,
       };
       try {
@@ -2994,8 +3012,26 @@ export default {
         this.scheduleOptions[0]
       );
     },
+    // Petakan baris data -> opsi dropdown Rumus (2 opsi yang tersedia).
+    // Prioritas: cocokkan label tersimpan; kalau label lama/tidak dikenal pakai
+    // flag lower_better (1 = "semakin kecil semakin baik").
+    rumusOptionOf(r) {
+      if (!r) return null;
+      const byLabel = this.rumusOptions.find((o) => o.label === r.rumus);
+      if (byLabel) return byLabel;
+      const lower =
+        r.lower === true || r.lower === 1 || String(r.lower) === '1';
+      return (
+        this.rumusOptions.find(
+          (o) => (o.id === 'target_ach_bobot') === lower,
+        ) || null
+      );
+    },
     openEdit(r) {
       const d = this.getDraft(r.setup_id);
+      const origTarget = fmtTargetValue(d ? d.target : r.target);
+      const origBobot = d ? d.bobot : r.bobot;
+      const origSchedule = d ? d.schedule : r.schedule;
       this.editForm = {
         setup_id: r.setup_id,
         indikator: r.indikator,
@@ -3007,9 +3043,24 @@ export default {
           this.divisionOptions.find((o) => o.label === r.divisi) ||
           null,
         cabang: r.cabang || 'HO',
-        bobot: d ? d.bobot : r.bobot,
-        target: fmtTargetValue(d ? d.target : r.target),
-        schedule: this.scheduleToOption(d ? d.schedule : r.schedule),
+        bobot: origBobot,
+        target: origTarget,
+        schedule: this.scheduleToOption(origSchedule),
+        // Rumus Perhitungan KPI Ach (permintaan Pak 2026-12-07) — bisa diubah
+        // di modal Edit oleh admin MAUPUN user ESS.
+        rumus: this.rumusOptionOf(r),
+        // Nilai awal utk mendeteksi field mana yang benar-benar berubah
+        // (dipakai memisahkan simpan langsung vs pengajuan approval).
+        orig: {
+          target: String(origTarget ?? ''),
+          bobot: String(origBobot ?? ''),
+          schedule: String(origSchedule ?? ''),
+          rumus: String(r.rumus ?? ''),
+          lower:
+            r.lower === true || r.lower === 1 || String(r.lower) === '1'
+              ? 1
+              : 0,
+        },
       };
       this.showEdit = true;
     },
@@ -3094,17 +3145,50 @@ export default {
         this.$toast.error('Target wajib > 0 dan Bobot wajib 0–100.');
         return;
       }
+      const rumus = f.rumus && typeof f.rumus === 'object' ? f.rumus : null;
+      if (!rumus) {
+        this.$toast.error({
+          title: 'Rumus wajib dipilih',
+          message: 'Pilih Rumus Perhitungan KPI Ach terlebih dahulu.',
+        });
+        return;
+      }
+      const lowerNew = rumus.id === 'target_ach_bobot' ? 1 : 0;
+      const schedNew = sch && sch.label ? sch.label : 'Monthly';
       const body = {
         emp: this.empNumber,
         setup_id: f.setup_id,
         divisi: divisi,
         bobot: Number(f.bobot),
         target: Number(f.target),
-        schedule: sch && sch.label ? sch.label : 'Monthly',
+        schedule: schedNew,
+        rumus: rumus.label,
+        lower_better: lowerNew,
       };
+      // Rumus Perhitungan KPI Ach boleh diubah LANGSUNG oleh admin maupun ESS
+      // (permintaan Pak 2026-12-07). Target/bobot/schedule tetap memakai alur
+      // lama: admin langsung simpan, ESS masuk pengajuan Approval.
+      const o = f.orig || {};
+      const rumusChanged =
+        String(o.rumus ?? '') !== String(rumus.label) ||
+        Number(o.lower ?? 0) !== lowerNew;
+      const otherChanged =
+        String(o.target ?? '') !== String(f.target ?? '') ||
+        String(o.bobot ?? '') !== String(f.bobot ?? '') ||
+        String(o.schedule ?? '') !== schedNew;
+      if (!rumusChanged && !otherChanged) {
+        this.editCancel();
+        await Swal.fire({
+          icon: 'info',
+          title: 'Tidak ada perubahan',
+          text: 'Tidak ada nilai yang diubah pada indikator ini.',
+          confirmButtonText: 'OK',
+        });
+        return;
+      }
       try {
         if (this.isAdmin) {
-          // Admin: update langsung (save_setup_kpi.php)
+          // Admin: update langsung (save_setup_kpi.php), termasuk rumus.
           const res = await fetch(
             `${this.getBaseUrl()}/proxy/save_setup_kpi.php`,
             {
@@ -3122,6 +3206,38 @@ export default {
             this.$toast.error(json.message || 'Gagal memperbarui indikator.');
           }
         } else {
+          // ESS: rumus DISIMPAN LANGSUNG (tanpa approval). Target/bobot/schedule
+          // (kalau ikut diubah) tetap diajukan ke Approval KPI.
+          let rumusApplied = false;
+          if (rumusChanged) {
+            const rres = await fetch(
+              `${this.getBaseUrl()}/proxy/save_kpi_rumus.php`,
+              {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body),
+              },
+            );
+            const rjson = await rres.json();
+            if (!rjson || rjson.status !== 'success') {
+              this.$toast.error(
+                (rjson && rjson.message) || 'Gagal menyimpan rumus.',
+              );
+              return;
+            }
+            rumusApplied = true;
+          }
+          if (!otherChanged) {
+            this.editCancel();
+            await Swal.fire({
+              icon: 'success',
+              title: 'Rumus diperbarui',
+              text: 'Rumus Perhitungan KPI Ach berhasil diubah dan langsung berlaku. Angka bulan yang sudah tersimpan tidak ikut berubah sampai bulan tersebut diinput ulang.',
+              confirmButtonText: 'OK',
+            });
+            await this.fetchData();
+            return;
+          }
           // Non-admin (permintaan Pak 2026-11-24): Simpan edit LANGSUNG masuk
           // pengajuan Approval (tab Edit Indikator) — bukan draft lokal.
           // Angka target/bobot/total TIDAK berubah sampai admin approve; selama
@@ -3139,8 +3255,12 @@ export default {
             this.editCancel();
             await Swal.fire({
               icon: 'success',
-              title: 'Masuk Approval',
-              text: 'Perubahan target/bobot sudah diajukan ke Approval KPI (Performance > Approval KPI, tab Edit Indikator). Target, bobot, dan total baru berubah setelah disetujui. Bulan sebelum bulan berjalan tetap memakai target/bobot lama.',
+              title: rumusApplied
+                ? 'Rumus diperbarui, target/bobot masuk Approval'
+                : 'Masuk Approval',
+              text: rumusApplied
+                ? 'Rumus Perhitungan KPI Ach sudah langsung tersimpan. Perubahan target/bobot diajukan ke Approval KPI (tab Edit Indikator) dan baru berlaku setelah disetujui.'
+                : 'Perubahan target/bobot sudah diajukan ke Approval KPI (Performance > Approval KPI, tab Edit Indikator). Target, bobot, dan total baru berubah setelah disetujui. Bulan sebelum bulan berjalan tetap memakai target/bobot lama.',
               confirmButtonText: 'OK',
             });
             await this.fetchData();

@@ -108,6 +108,25 @@ try {
         // (permintaan Pak 2026-11-23): edit bobot hanya mengubah bulan berjalan.
         kpiLockIfChanged($pdo, (int)$setupId, $oldSetup['bobot'], $oldSetup['target'], $bobot, $target);
 
+        // Rumus Perhitungan KPI Ach (permintaan Pak 2026-12-07): bisa diubah dari
+        // modal Edit. Ikut di-UPDATE hanya kalau dikirim (tidak kosong).
+        if ($rumus !== '') {
+            $upd = $pdo->prepare(
+                "UPDATE ohrm_kpi_setup SET divisi = :divisi, target = :target, bobot = :bobot,
+                        schedule = :schedule, rumus = :rumus, lower_better = :lower,
+                        updated_at = NOW()
+                 WHERE id = :id"
+            );
+            $upd->execute([
+                ':divisi'   => $divisi,
+                ':target'   => $target,
+                ':bobot'    => $bobot,
+                ':schedule' => $schedule,
+                ':rumus'    => $rumus,
+                ':lower'    => $lower,
+                ':id'       => $setupId,
+            ]);
+        } else {
         $upd = $pdo->prepare(
             "UPDATE ohrm_kpi_setup SET divisi = :divisi, target = :target, bobot = :bobot,
                     schedule = :schedule, updated_at = NOW()
@@ -120,6 +139,7 @@ try {
             ':schedule' => $schedule,
             ':id'       => $setupId,
         ]);
+        }
         // Sinkronkan divisi pada baris realisasi (denormalisasi) supaya grouping
         // & seeding periode di get_kpi_realisasi.php ikut ke divisi baru.
         $pdo->prepare("UPDATE ohrm_kpi_realisasi SET divisi = ? WHERE setup_id = ?")
