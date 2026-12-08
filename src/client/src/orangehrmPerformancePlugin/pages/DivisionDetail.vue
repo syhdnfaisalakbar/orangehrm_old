@@ -2,7 +2,7 @@
   <div class="orangehrm-background-container">
     <div class="orangehrm-card-container">
       <div class="orangehrm-dashboard-header">
-        <oxd-text type="card-title">Division Detail</oxd-text>
+        <oxd-text type="card-title">Divisi Detail</oxd-text>
         <oxd-text type="subtitle-2">
           Ringkasan kinerja KPI per divisi. Klik sebuah divisi untuk melihat
           detail indikatornya.
@@ -1355,7 +1355,7 @@ export default {
         }
 
         const bytes = buildGroupedTablePdf({
-          title: 'Division Detail - Laporan KPI',
+          title: 'Divisi Detail - Laporan KPI',
           info: [
             `Divisi: ${this.divisiLabel}    Tahun: ${this.tahunLabel}    Bulan: ${this.bulanLabel}    Cabang: ${this.cabangLabel}`,
             `Dicetak: ${this.exportDateLabel}`,
@@ -1412,7 +1412,7 @@ export default {
         return;
       }
       const rows = [];
-      rows.push([{v: 'Division Detail - Laporan KPI', s: XLSX_STYLE.TITLE}]);
+      rows.push([{v: 'Divisi Detail - Laporan KPI', s: XLSX_STYLE.TITLE}]);
       rows.push([
         {
           v: `Divisi: ${this.divisiLabel}    Tahun: ${this.tahunLabel}    Bulan: ${this.bulanLabel}    Cabang: ${this.cabangLabel}`,
@@ -1430,7 +1430,7 @@ export default {
       }
       downloadXlsx({
         fileName: this.buildExportFileName('xlsx'),
-        sheetName: 'Division Detail',
+        sheetName: 'Divisi Detail',
         columns: EXPORT_COLUMNS,
         rows,
       });
