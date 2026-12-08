@@ -134,11 +134,32 @@ try {
                 bobot, schedule, lower_better
          FROM ohrm_kpi_setup WHERE id = ? AND aktif = 1"
     );
+    // Anti-duplikat: hanya menolak kalau indikator bernama sama itu BENAR-BENAR
+    // TAMPIL di tahun tujuan. Baris yang seluruh bulannya sudah dihapus
+    // (ohrm_kpi_setup_period_delete = 12 bulan) atau yang periodenya sudah
+    // dihapus TIDAK dihitung — kalau dihitung, indikator yang sudah dihapus
+    // user tidak akan pernah bisa dibuat lagi (kasus Sales / Aceh / 2026).
     $cekDup = $pdo->prepare(
-        "SELECT id FROM ohrm_kpi_setup
-         WHERE divisi = ? AND COALESCE(cabang, '') = COALESCE(?, '')
-               AND tahun = ? AND COALESCE(periode, '') = COALESCE(?, '')
-               AND TRIM(LOWER(indikator)) = TRIM(LOWER(?)) AND aktif = 1
+        "SELECT s.id FROM ohrm_kpi_setup s
+         WHERE s.divisi = ? AND COALESCE(s.cabang, '') = COALESCE(?, '')
+               AND s.tahun = ? AND COALESCE(s.periode, '') = COALESCE(?, '')
+               AND TRIM(LOWER(s.indikator)) = TRIM(LOWER(?)) AND s.aktif = 1
+               AND NOT (
+                     (
+                       s.periode IS NULL
+                       AND (
+                         SELECT COUNT(*) FROM ohrm_kpi_setup_period_delete pd
+                         WHERE pd.setup_id = s.id AND pd.periode LIKE CONCAT(?, '-%')
+                       ) >= 12
+                     )
+                     OR (
+                       s.periode IS NOT NULL
+                       AND EXISTS (
+                         SELECT 1 FROM ohrm_kpi_setup_period_delete pd2
+                         WHERE pd2.setup_id = s.id AND pd2.periode = s.periode
+                       )
+                     )
+               )
          LIMIT 1"
     );
     $ins = $pdo->prepare(
@@ -171,7 +192,7 @@ try {
             continue;
         }
         // Sudah ada indikator dengan nama sama di target?
-        $cekDup->execute([$divisi, $cabang, $tahun, $src['periode'], $src['indikator']]);
+        $cekDup->execute([$divisi, $cabang, $tahun, $src['periode'], $src['indikator'], $tahun]);
         if ($cekDup->fetchColumn()) {
             $skipped[] = [
                 'setup_id' => $sid,
