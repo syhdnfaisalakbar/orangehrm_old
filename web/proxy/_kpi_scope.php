@@ -82,3 +82,64 @@ if (!function_exists('kpiApprovalDivisionScope')) {
         return $res;
     }
 }
+
+if (!function_exists('kpiBobotTampil')) {
+    /**
+     * Total bobot + nama indikator yang BENAR-BENAR TAMPIL pada satu kombinasi
+     * divisi + cabang + tahun (aturan Pak 2026-12-08).
+     *
+     * Patokannya sama dengan tabel Input Realisasi KPI:
+     * - setup periode NULL: tampil sepanjang tahun, kecuali seluruh 12 bulan
+     *   tahun itu ditandai hapus di ohrm_kpi_setup_period_delete;
+     * - setup periode khusus (YYYY-MM): hanya tampil di bulan itu dan tidak
+     *   tampil kalau pasangan (setup, periode) itu ditandai hapus.
+     * Setup yang tersembunyi tidak ikut dihitung, supaya angka bobot di UI
+     * konsisten antara modal +Add Indikator, modal Duplicate, dan tabel.
+     */
+    function kpiBobotTampil(PDO $pdo, string $divisi, string $cabang, int $tahun): array
+    {
+        $kosong = ['total' => 0.0, 'count' => 0, 'indikators' => [], 'tahun_ready' => false];
+        try {
+            $hasTahun = (bool)$pdo->query("SHOW COLUMNS FROM ohrm_kpi_setup LIKE 'tahun'")->fetchAll();
+        } catch (Exception $e) {
+            return $kosong;
+        }
+        if (!$hasTahun) {
+            return $kosong;
+        }
+        $sql = "SELECT s.indikator, s.bobot FROM ohrm_kpi_setup s
+                WHERE s.divisi = ? AND COALESCE(s.cabang, '') = COALESCE(?, '')
+                  AND s.tahun = ? AND s.aktif = 1
+                  AND (
+                        (
+                            s.periode IS NULL
+                            AND (
+                                SELECT COUNT(*) FROM ohrm_kpi_setup_period_delete pd
+                                WHERE pd.setup_id = s.id AND pd.periode LIKE CONCAT(?, '-%')
+                            ) < 12
+                        )
+                        OR (
+                            s.periode IS NOT NULL
+                            AND s.periode LIKE CONCAT(?, '-%')
+                            AND NOT EXISTS (
+                                SELECT 1 FROM ohrm_kpi_setup_period_delete pd2
+                                WHERE pd2.setup_id = s.id AND pd2.periode = s.periode
+                            )
+                        )
+                  )";
+        $st = $pdo->prepare($sql);
+        $st->execute([$divisi, $cabang, $tahun, $tahun, $tahun]);
+        $total = 0.0;
+        $names = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $total += (float)$r['bobot'];
+            $names[] = trim((string)$r['indikator']);
+        }
+        return [
+            'total'       => round($total, 2),
+            'count'       => count($names),
+            'indikators'  => $names,
+            'tahun_ready' => true,
+        ];
+    }
+}

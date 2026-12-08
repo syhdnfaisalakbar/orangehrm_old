@@ -287,6 +287,7 @@
                   :options="divisionOptions"
                   required
                   :rules="rules.division"
+                  @update:model-value="fetchDupCtx"
                 />
               </oxd-grid-item>
               <oxd-grid-item>
@@ -297,6 +298,7 @@
                   :options="locationOptions"
                   required
                   :rules="rules.cabang"
+                  @update:model-value="fetchDupCtx"
                 />
               </oxd-grid-item>
               <oxd-grid-item>
@@ -307,9 +309,16 @@
                   :options="yearPickOptions"
                   required
                   :rules="rules.tahun"
+                  @update:model-value="fetchDupCtx"
                 />
               </oxd-grid-item>
             </oxd-grid>
+          </oxd-form-row>
+          <!-- Bobot tujuan melebihi 100% -> teks merah, Simpan diblokir. -->
+          <oxd-form-row v-if="dupBobotError">
+            <oxd-text tag="p" class="ohrm-bobot-error">
+              {{ dupBobotError }}
+            </oxd-text>
           </oxd-form-row>
           <oxd-divider />
           <oxd-form-actions class="orangehrm-form-action">
@@ -961,6 +970,9 @@ export default {
       showDup: false,
       dupSaving: false,
       dupForm: {division: null, cabang: null, tahun: null},
+      // Konteks bobot di kombinasi tujuan (dari get_kpi_bobot.php):
+      // {total, count, indikators[]}. null = belum/belum lengkap.
+      dupCtx: null,
       editForm: null,
       addForm: {
         division: null,
@@ -1390,6 +1402,48 @@ export default {
         out.push(r);
       }
       return out;
+    },
+    // Kunci kombinasi tujuan Duplicate: divisi|cabang|tahun ('' = belum lengkap).
+    dupKey() {
+      const d = this.dupForm.division;
+      const c = this.dupForm.cabang;
+      const y = this.dupForm.tahun;
+      const div = d && d.code ? d.code : '';
+      const cab = c && c.label ? (c.label === 'HO' ? '' : c.label) : '';
+      const th = y && y.id ? String(y.id) : '';
+      return div && th ? `${div}|${cab}|${th}` : '';
+    },
+    // Indikator terpilih yang BENAR-BENAR akan dibuat (yang sudah ada di tujuan
+    // akan dilewati backend oleh anti-duplikat, jadi bobotnya tidak dihitung).
+    dupEffectiveSetups() {
+      const ctx = this.dupCtx;
+      if (!ctx) return this.dupSetups;
+      const ada = new Set(
+        (ctx.indikators || []).map((n) => String(n).trim().toLowerCase()),
+      );
+      return this.dupSetups.filter(
+        (r) => !ada.has(String(r.indikator).trim().toLowerCase()),
+      );
+    },
+    dupAddBobot() {
+      return this.dupEffectiveSetups.reduce(
+        (a, r) => a + (Number(r.bobot) || 0),
+        0,
+      );
+    },
+    // Teks merah di modal Duplicate (aturan 100% per divisi+cabang+tahun).
+    dupBobotError() {
+      const ctx = this.dupCtx;
+      if (!ctx || !this.dupKey) return '';
+      if (!this.dupEffectiveSetups.length) return '';
+      if (ctx.total + this.dupAddBobot <= 100) return '';
+      const parts = this.dupKey.split('|');
+      const cab = parts[1] ? parts[1] : 'HO / semua cabang';
+      const th = parts[2] || '-';
+      return (
+        'Total bobot melebihi batas 100% (terpakai ' +
+        `${ctx.total}% + duplikat ${this.dupAddBobot}% di ${cab} / ${th}).`
+      );
     },
     dupSourceText() {
       const names = this.dupSetups.map((r) => r.indikator);
@@ -2902,11 +2956,42 @@ export default {
       // Cabang sengaja dikosongkan: user wajib memilih cabang tujuan.
       this.dupForm = {division: div, cabang: null, tahun: th};
       this.dupSaving = false;
+      this.dupCtx = null;
       this.showDup = true;
+      this.fetchDupCtx();
     },
     dupCancel() {
       this.showDup = false;
       this.dupSaving = false;
+      this.dupCtx = null;
+    },
+    // Ambil total bobot kombinasi tujuan (divisi+cabang+tahun) untuk validasi.
+    fetchDupCtx() {
+      const key = this.dupKey;
+      clearTimeout(this._dupCtxTimer);
+      if (!key) {
+        this.dupCtx = null;
+        return;
+      }
+      const parts = key.split('|');
+      this._dupCtxTimer = setTimeout(async () => {
+        try {
+          const q = new URLSearchParams({
+            emp: this.empNumber,
+            divisi: parts[0],
+            cabang: parts[1],
+            tahun: parts[2],
+          });
+          const res = await fetch(
+            `${this.getBaseUrl()}/proxy/get_kpi_bobot.php?${q}`,
+          );
+          const json = await res.json();
+          if (this.dupKey !== key) return; // jawaban basi, abaikan
+          this.dupCtx = json.status === 'ok' ? json.data : null;
+        } catch (e) {
+          if (this.dupKey === key) this.dupCtx = null;
+        }
+      }, 250);
     },
     async onDupSubmit() {
       const div = this.dupForm.division;
@@ -2930,6 +3015,13 @@ export default {
         this.$toast.error({
           title: 'Year wajib dipilih',
           message: 'Pilih year tujuan duplikat.',
+        });
+        return;
+      }
+      if (this.dupBobotError) {
+        this.$toast.error({
+          title: 'Bobot melebihi batas',
+          message: this.dupBobotError,
         });
         return;
       }

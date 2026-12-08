@@ -54,10 +54,7 @@ if ($divisi === '') {
     echo json_encode(['status' => 'error', 'message' => 'Divisi tujuan wajib dipilih.']);
     exit;
 }
-if ($cabang === '') {
-    echo json_encode(['status' => 'error', 'message' => 'Cabang tujuan wajib dipilih.']);
-    exit;
-}
+// Cabang '' = HO (frontend mengirim '' untuk HO / semua cabang), jadi tidak ditolak.
 if ($tahun < 2000 || $tahun > 2100) {
     echo json_encode(['status' => 'error', 'message' => 'Year tujuan tidak valid (2000-2100).']);
     exit;
@@ -117,6 +114,12 @@ try {
              :bobot, :schedule, :lower, 1, NOW())"
     );
 
+    // Total bobot saat ini di kombinasi tujuan (divisi+cabang+tahun).
+    // Total bobot yang tampil di kombinasi tujuan (aturan sama dengan
+    // get_kpi_bobot.php / modal +Add Indikator).
+    $bobotNow = (float)(kpiBobotTampil($pdo, $divisi, $cabang, $tahun)['total'] ?? 0);
+    $bobotAdd = 0.0;
+
     $created = [];
     $skipped = [];
     $pdo->beginTransaction();
@@ -155,7 +158,22 @@ try {
             ':schedule'   => $src['schedule'],
             ':lower'      => (int)$src['lower_better'],
         ]);
+        $bobotAdd += (float)$src['bobot'];
         $created[] = ['setup_id' => (int)$pdo->lastInsertId(), 'indikator' => $src['indikator'], 'source_id' => $sid];
+    }
+
+    // Aturan Pak (2026-12-08): batas 100% berlaku juga saat Duplicate, per
+    // kombinasi divisi+cabang+tahun tujuan. Kalau melewati batas, batalkan semua.
+    if ($bobotNow + $bobotAdd > 100.0001) {
+        $pdo->rollBack();
+        echo json_encode([
+            'status'  => 'error',
+            'message' => 'Total bobot ' . $divisi . ' / ' . $cabang . ' / ' . $tahun
+                . ' akan menjadi ' . round($bobotNow + $bobotAdd, 2) . '% (sudah terpakai '
+                . round($bobotNow, 2) . '% + duplikat ' . round($bobotAdd, 2) . '%). '
+                . 'Pilih cabang atau year lain.',
+        ]);
+        exit;
     }
     $pdo->commit();
 
