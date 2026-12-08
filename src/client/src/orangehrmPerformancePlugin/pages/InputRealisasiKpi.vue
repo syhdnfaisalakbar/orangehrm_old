@@ -1194,31 +1194,40 @@ export default {
       if (!t) return '';
       return typeof t === 'object' ? String(t.id || '') : String(t);
     },
+    // Nilai cabang yang sedang dipilih di modal +Add Indikator.
+    // 'HO' dan kosong diperlakukan SAMA (''), karena setup menyimpan HO sebagai ''.
+    addCabangValue() {
+      const c = this.addForm.cabang;
+      if (!c) return '';
+      const label = typeof c === 'object' ? c.label : String(c);
+      if (!label) return '';
+      return label === 'HO' ? '' : String(label);
+    },
     addBobotKonteks() {
       const div = this.addDivisiOption;
       if (!div || !div.code) return null;
-      const periode = this.addPeriodeId;
-      // Total bobot dihitung PER TAHUN: indikator tahun lain tidak ikut dihitung
-      // (permintaan Pak 2026-12-08). Baris tanpa tahun = berlaku semua tahun.
+      // Aturan Pak (2026-12-08): batas 100% dihitung HANYA untuk kombinasi
+      // DIVISI + TAHUN + CABANG yang sama. Beda salah satu -> indikator itu
+      // punya kuota bobot sendiri, jadi boleh diisi walau kombinasi lain penuh.
+      // '' = belum dipilih / HO (dianggap sama dengan semua cabang)
       const th = this.addYearId;
-      const sums = new Map();
+      const cb = this.addCabangValue;
+      const seen = new Set();
+      let total = 0;
       for (const r of this.rows) {
         if (r.divisi !== div.code) continue;
-        if (th && r.tahun && String(r.tahun) !== th) continue;
-        const p = String(r.periode || '');
-        if (periode && p !== periode) continue;
-        if (!sums.has(p)) sums.set(p, {seen: new Set(), total: 0});
-        const g = sums.get(p);
+        const rTahun = r.tahun ? String(r.tahun) : '';
+        if (th && rTahun && rTahun !== th) continue;
+        const rCabRaw = String(r.cabang || '');
+        const rCab = rCabRaw === 'HO' ? '' : rCabRaw;
+        if (rCab !== cb) continue;
+        // Satu setup dihitung sekali walau muncul di banyak bulan/periode.
         const key = String(r.setup_id);
-        if (g.seen.has(key)) continue;
-        g.seen.add(key);
-        g.total += Number(r.bobot) || 0;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        total += Number(r.bobot) || 0;
       }
-      let best = null;
-      sums.forEach((v, p) => {
-        if (!best || v.total > best.total) best = {periode: p, total: v.total};
-      });
-      return best;
+      return {total, tahun: th, cabang: cb};
     },
     // Teks merah di bawah kolom Bobot. Kosong = valid / belum bisa dihitung.
     // Teks dipersingkat atas permintaan Pak (2026-11-25): cukup satu kalimat.
@@ -1229,7 +1238,9 @@ export default {
       const ctx = this.addBobotKonteks;
       if (!ctx) return '';
       if (ctx.total + input <= 100) return '';
-      return 'Total bobot melebihi batas 100%.';
+      const cb = ctx.cabang ? ctx.cabang : 'HO / semua cabang';
+      const th = ctx.tahun ? ctx.tahun : '-';
+      return `Total bobot melebihi batas 100% (terpakai ${ctx.total}% di ${cb} / ${th}).`;
     },
     rules() {
       return {
