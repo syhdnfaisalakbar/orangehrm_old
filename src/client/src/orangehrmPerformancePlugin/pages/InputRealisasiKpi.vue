@@ -732,16 +732,8 @@
                   <tr class="orangehrm-total-row">
                     <td></td>
                     <td class="orangehrm-bold">KPI Ach</td>
-                    <td>
-                      <span class="orangehrm-divisi">{{
-                        divisiName(g.divisi)
-                      }}</span>
-                    </td>
-                    <td>
-                      <span class="orangehrm-cabang">{{
-                        g.cabang || 'HO'
-                      }}</span>
-                    </td>
+                    <td></td>
+                    <td></td>
                     <td></td>
                     <td class="orangehrm-num orangehrm-bold">
                       {{ yGroupBobot(g) }}%
