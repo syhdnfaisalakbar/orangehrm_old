@@ -214,17 +214,11 @@ try {
     $pdo->commit();
 
     // Total bobot di divisi+cabang+tahun tujuan (utk peringatan > 100%).
-    $bobotTotal = 0.0;
-    try {
-        $st = $pdo->prepare(
-            "SELECT COALESCE(SUM(bobot), 0) FROM ohrm_kpi_setup
-             WHERE divisi = ? AND COALESCE(cabang, '') = COALESCE(?, '') AND tahun = ? AND aktif = 1"
-        );
-        $st->execute([$divisi, $cabang, $tahun]);
-        $bobotTotal = (float)$st->fetchColumn();
-    } catch (Exception $e) {
-        $bobotTotal = 0.0;
-    }
+    // WAJIB memakai kpiBobotTampil() — yaitu indikator yang benar-benar TAMPIL
+    // di tahun itu. Kalau memakai SUM(bobot) mentah, baris yang seluruh bulannya
+    // sudah dihapus (ohrm_kpi_setup_period_delete) ikut terhitung sehingga
+    // angkanya bisa jauh di atas angka di tabel (mis. 130% vs 100%).
+    $bobotTotal = (float)(kpiBobotTampil($pdo, $divisi, $cabang, $tahun)['total'] ?? 0);
 
     echo json_encode([
         'status' => 'success',
