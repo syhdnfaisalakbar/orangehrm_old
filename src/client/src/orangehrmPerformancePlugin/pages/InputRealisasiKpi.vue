@@ -119,6 +119,12 @@
           @click="confirmDeleteSelected"
         />
         <oxd-button
+          v-if="selectedKeys.length"
+          display-type="secondary"
+          :label="`Duplicate (${dupSetups.length})`"
+          @click="openDuplicate"
+        />
+        <oxd-button
           icon-name="plus"
           display-type="secondary"
           label="Add Indikator"
@@ -248,6 +254,71 @@
               label="Batal"
               type="button"
               @click="onAddCancel"
+            />
+            <oxd-button display-type="secondary" label="Simpan" type="submit" />
+          </oxd-form-actions>
+        </oxd-form>
+      </oxd-dialog>
+
+      <!-- Duplicate indikator (permintaan Pak 2026-12-08): salin definisi
+           indikator yang dicentang ke Divisi/Cabang/Year lain. -->
+      <oxd-dialog
+        v-if="showDup"
+        :style="{width: '90%', maxWidth: '700px'}"
+        @update:show="dupCancel"
+      >
+        <div class="orangehrm-modal-header">
+          <oxd-text type="card-title">Duplicate Indikator KPI</oxd-text>
+        </div>
+        <oxd-divider />
+        <oxd-form :loading="dupSaving" @submit-valid="onDupSubmit">
+          <oxd-form-row>
+            <oxd-text type="card-body" class="orangehrm-dup-source">
+              {{ dupSourceText }}
+            </oxd-text>
+          </oxd-form-row>
+          <oxd-form-row>
+            <oxd-grid :cols="3" class="orangehrm-full-width-grid">
+              <oxd-grid-item>
+                <oxd-input-field
+                  v-model="dupForm.division"
+                  type="select"
+                  :label="'Divisi'"
+                  :options="divisionOptions"
+                  required
+                  :rules="rules.division"
+                />
+              </oxd-grid-item>
+              <oxd-grid-item>
+                <oxd-input-field
+                  v-model="dupForm.cabang"
+                  type="select"
+                  :label="'Cabang'"
+                  :options="locationOptions"
+                  required
+                  :rules="rules.cabang"
+                />
+              </oxd-grid-item>
+              <oxd-grid-item>
+                <oxd-input-field
+                  v-model="dupForm.tahun"
+                  type="select"
+                  :label="'Year'"
+                  :options="yearPickOptions"
+                  required
+                  :rules="rules.tahun"
+                />
+              </oxd-grid-item>
+            </oxd-grid>
+          </oxd-form-row>
+          <oxd-divider />
+          <oxd-form-actions class="orangehrm-form-action">
+            <required-text />
+            <oxd-button
+              display-type="ghost"
+              label="Batal"
+              type="button"
+              @click="dupCancel"
             />
             <oxd-button display-type="secondary" label="Simpan" type="submit" />
           </oxd-form-actions>
@@ -886,6 +957,10 @@ export default {
       allowedCabangs: null,
       showAdd: false,
       showEdit: false,
+      // Modal Duplicate indikator (salin ke divisi/cabang/year lain).
+      showDup: false,
+      dupSaving: false,
+      dupForm: {division: null, cabang: null, tahun: null},
       editForm: null,
       addForm: {
         division: null,
@@ -1161,6 +1236,8 @@ export default {
         indikator: [required, shouldNotExceedCharLength(255)],
         target: [required, numberBetweenMinMax(0.01, 1000000)],
         bobot: [required, numberShouldBeBetweenMinAndMaxValue(0, 100)],
+        division: [required],
+        cabang: [required],
         tahun: [required],
         rumus: [required],
       };
@@ -1290,6 +1367,25 @@ export default {
         .sort()
         .reverse()
         .map((y) => ({id: y, label: y}));
+    },
+    // Indikator unik dari checkbox terpilih (dipakai tombol Duplicate).
+    dupSetups() {
+      const seen = new Set();
+      const out = [];
+      for (const key of this.selectedKeys) {
+        const r = this.rows.find((x) => this.rowKey(x) === key);
+        if (!r || seen.has(r.setup_id)) continue;
+        seen.add(r.setup_id);
+        out.push(r);
+      }
+      return out;
+    },
+    dupSourceText() {
+      const names = this.dupSetups.map((r) => r.indikator);
+      if (!names.length) return 'Tidak ada indikator yang dipilih.';
+      const tampil = names.slice(0, 3).join(', ');
+      const sisa = names.length > 3 ? `, +${names.length - 3} lainnya` : '';
+      return `${names.length} indikator akan diduplikat: ${tampil}${sisa}`;
     },
     // Baris tabel versi TAHUN: satu baris = satu indikator × cabang, dengan
     // 12 sel bulan (Jan..Des). Sel kosong = belum ada baris DB utk bulan itu,
@@ -2771,6 +2867,129 @@ export default {
       this.showAdd = true;
       this.resetAddForm();
     },
+    // --- Duplicate indikator (permintaan Pak 2026-12-08) ---------------------
+    // Menyalin definisi indikator terpilih ke Divisi/Cabang/Year lain. Tujuan
+    // utamanya: indikator sama dipakai di cabang berbeda (mis. Sales).
+    openDuplicate() {
+      if (!this.dupSetups.length) {
+        this.$toast.error({
+          title: 'Tidak ada indikator',
+          message: 'Centang indikator yang mau diduplikat terlebih dahulu.',
+        });
+        return;
+      }
+      const first = this.dupSetups[0];
+      const div =
+        this.divisionOptions.find((o) => o.code === first.divisi) ||
+        this.divisionOptions[0] ||
+        null;
+      const thId = String(first.tahun || this.applied.year);
+      const th =
+        this.yearPickOptions.find((o) => String(o.id) === thId) ||
+        this.yearPickOptions[0] ||
+        null;
+      // Cabang sengaja dikosongkan: user wajib memilih cabang tujuan.
+      this.dupForm = {division: div, cabang: null, tahun: th};
+      this.dupSaving = false;
+      this.showDup = true;
+    },
+    dupCancel() {
+      this.showDup = false;
+      this.dupSaving = false;
+    },
+    async onDupSubmit() {
+      const div = this.dupForm.division;
+      const cab = this.dupForm.cabang;
+      const th = this.dupForm.tahun;
+      if (!div || !div.code) {
+        this.$toast.error({
+          title: 'Divisi wajib dipilih',
+          message: 'Pilih divisi tujuan duplikat.',
+        });
+        return;
+      }
+      if (!cab || !cab.label) {
+        this.$toast.error({
+          title: 'Cabang wajib dipilih',
+          message: 'Pilih cabang tujuan duplikat.',
+        });
+        return;
+      }
+      if (!th || !th.id) {
+        this.$toast.error({
+          title: 'Year wajib dipilih',
+          message: 'Pilih year tujuan duplikat.',
+        });
+        return;
+      }
+      this.dupSaving = true;
+      try {
+        const res = await fetch(
+          `${this.getBaseUrl()}/proxy/duplicate_setup_kpi.php`,
+          {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+              emp: this.empNumber,
+              setup_ids: this.dupSetups.map((r) => r.setup_id),
+              divisi: div.code,
+              cabang: cab.label,
+              tahun: Number(th.id),
+            }),
+          },
+        );
+        const json = await res.json();
+        if (json.status !== 'success') {
+          this.dupSaving = false;
+          this.$toast.error({
+            title: 'Gagal duplicate',
+            message: json.message || 'Terjadi kesalahan saat menduplikat.',
+          });
+          return;
+        }
+        const d = json.data || {};
+        const dibuat = (d.created || []).length;
+        const dilewati = (d.skipped || []).length;
+        const pesanSkip = (d.skipped || [])
+          .map((s) => `• ${s.indikator} — ${s.reason}`)
+          .join('<br/>');
+        const bobot = Number(d.bobot_total || 0);
+        const pesanBobot =
+          bobot > 100
+            ? `<br/><b>Perhatian:</b> total bobot ${div.code} / ${cab.label} / ${th.id} sekarang ${bobot}% (di atas 100%).`
+            : '';
+        const barisSkip = dilewati
+          ? `<br/><br/><b>${dilewati} dilewati:</b><br/>${pesanSkip}`
+          : '';
+        const pesanHtml =
+          `<b>${dibuat}</b> indikator dibuat di ` +
+          `${div.code} / ${cab.label} / ${th.id}.` +
+          barisSkip +
+          pesanBobot;
+        this.showDup = false;
+        this.selectedKeys = [];
+        await Swal.fire({
+          icon: dilewati ? 'warning' : 'success',
+          title: dilewati ? 'Sebagian Duplicated' : 'Duplicated',
+          html: pesanHtml,
+          confirmButtonText: 'OK',
+        });
+        // Tampilkan tahun tujuan supaya hasilnya langsung kelihatan.
+        if (String(th.id) !== String(this.applied.year)) {
+          this.filters.year = {id: String(th.id), label: String(th.id)};
+          this.applied.year = String(th.id);
+          this.currentPage = 1;
+        }
+        await this.fetchData();
+      } catch (e) {
+        this.$toast.error({
+          title: 'Gagal duplicate',
+          message: 'Tidak dapat menghubungi server.',
+        });
+      } finally {
+        this.dupSaving = false;
+      }
+    },
     rowKey(r) {
       // Kunci unik per baris = (setup_id, periode, cabang) — indikator sama bisa
       // diisi per cabang berbeda (realisasi dibedakan per cabang). Include cabang
@@ -3337,6 +3556,13 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+/* Teks ringkasan indikator yang akan diduplikat (modal Duplicate) */
+.orangehrm-dup-source {
+  display: block;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
 /* Teks merah validasi total bobot (modal Add Indikator) */
 .ohrm-bobot-error {
   margin: -0.25rem 0 0.5rem;
