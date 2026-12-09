@@ -24,6 +24,7 @@ export const DIVISION_DISPLAY = {
   QM: 'Quality Management',
   RTL: 'Homestory',
   Sales: 'Sales',
+  'Project Sales': 'Project Sales',
   Showroom: 'Showroom',
   SAD: 'Sales Admin',
   TAX: 'TAX',

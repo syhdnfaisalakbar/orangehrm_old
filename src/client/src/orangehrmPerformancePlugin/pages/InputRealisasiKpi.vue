@@ -954,6 +954,8 @@ const COMPANY_DIVISIONS = [
   'QM',
   'RTL',
   'Sales',
+  // Permintaan Pak 2026-12-08: divisi baru untuk tim project sales.
+  'Project Sales',
   'Showroom',
   'SAD',
   'TAX',

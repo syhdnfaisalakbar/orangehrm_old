@@ -258,6 +258,7 @@ const COMPANY_DIVISIONS = [
   'QM',
   'RTL',
   'Sales',
+  'Project Sales',
   'Showroom',
   'SAD',
   'TAX',
