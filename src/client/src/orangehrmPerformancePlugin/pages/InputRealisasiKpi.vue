@@ -562,6 +562,38 @@
             </span>
           </div>
 
+          <!-- Pagination per divisi/cabang (permintaan Pak 2026-12-08) -->
+          <div v-if="yearGroups.length" class="orangehrm-pagination">
+            <oxd-button
+              display-type="ghost"
+              :label="'Sebelumnya'"
+              type="button"
+              :disabled="showAllGroups || currentGroupIndex <= 1"
+              @click="prevGroup"
+            />
+            <oxd-text tag="p" class="orangehrm-pagination-label">
+              <template v-if="showAllGroups">
+                Semua divisi/cabang ({{ groupCount }})
+              </template>
+              <template v-else>
+                {{ groupPageLabel }} · {{ currentGroupLabel }}
+              </template>
+            </oxd-text>
+            <oxd-button
+              display-type="ghost"
+              :label="'Berikutnya'"
+              type="button"
+              :disabled="showAllGroups || currentGroupIndex >= groupCount"
+              @click="nextGroup"
+            />
+            <oxd-button
+              display-type="secondary"
+              :label="showAllGroups ? 'Halaman per Cabang' : 'Tampilkan Semua'"
+              type="button"
+              @click="toggleShowAll"
+            />
+          </div>
+
           <div class="orangehrm-table-wrap">
             <table
               class="oxd-table-data orangehrm-kpi-table orangehrm-kpi-year"
@@ -605,7 +637,7 @@
                 </tr>
               </thead>
               <tbody>
-                <template v-for="g in yearGroups" :key="g.key">
+                <template v-for="g in visibleGroups" :key="g.key">
                   <tr v-for="y in g.rows" :key="y.key">
                     <td class="orangehrm-delete-cell">
                       <input
@@ -990,6 +1022,10 @@ export default {
       rows: [],
       // Halaman aktif tabel (pagination per grup divisi×periode).
       currentPage: 1,
+      // Pagination tabel tahunan: satu halaman = satu divisi/cabang.
+      groupPage: 1,
+      // true = tampilkan semua grup sekaligus (non-pagination).
+      showAllGroups: false,
       // Pasangan "setup_id__periode" yang ditandai utk dihapus (hapus per periode).
       selectedKeys: [],
       // History Achievement (modal ikon jam di kolom Aksi)
@@ -1495,6 +1531,40 @@ export default {
       }
       return Array.from(map.values());
     },
+    // --- Pagination per grup divisi/cabang (tabel tahunan) ---
+    groupCount() {
+      return this.yearGroups.length;
+    },
+    // Nomor halaman yang benar-benar dipakai (dijepit ke 1..groupCount).
+    currentGroupIndex() {
+      const total = Math.max(1, this.groupCount);
+      const n = Number(this.groupPage) || 1;
+      if (n < 1) return 1;
+      return n > total ? total : n;
+    },
+    currentGroup() {
+      return this.yearGroups[this.currentGroupIndex - 1] || null;
+    },
+    // Grup yang dirender: satu grup (halaman aktif) atau semuanya.
+    visibleGroups() {
+      if (this.showAllGroups) return this.yearGroups;
+      return this.currentGroup ? [this.currentGroup] : [];
+    },
+    // Baris indikator yang tampil di halaman aktif (dipakai "pilih semua").
+    visibleYearRows() {
+      return this.visibleGroups.reduce((acc, g) => acc.concat(g.rows), []);
+    },
+    currentGroupLabel() {
+      const g = this.currentGroup;
+      if (!g) return '';
+      return `${this.divisiName(g.divisi)} / ${g.cabang || 'HO'}`;
+    },
+    groupPageLabel() {
+      return `Halaman ${this.currentGroupIndex} dari ${Math.max(
+        1,
+        this.groupCount,
+      )}`;
+    },
     // Grup per DIVISI + CABANG (permintaan Pak 2026-12-08): baris KPI Ach /
     // TOTAL BOBOT dipisah per cabang, jadi ADO punya satu baris untuk HO dan
     // satu untuk Aceh — total bobot tiap cabang berdiri sendiri.
@@ -1555,13 +1625,11 @@ export default {
       return this.yearRows.filter((y) => this.yearDeletable(y));
     },
     allYearsMarked() {
-      return (
-        this.yearRows.length > 0 &&
-        this.yearRows.every((y) => this.yearMarked(y))
-      );
+      const rows = this.visibleYearRows;
+      return rows.length > 0 && rows.every((y) => this.yearMarked(y));
     },
     someYearsMarked() {
-      return this.yearRows.some((y) => this.yearMarked(y));
+      return this.visibleYearRows.some((y) => this.yearMarked(y));
     },
     // Ada indikator dicentang? Dipakai untuk enable/disable tombol Ajukan.
     hasSelection() {
@@ -1574,6 +1642,16 @@ export default {
     filteredGroups() {
       if (this.pages < 1) this.currentPage = 1;
       else if (this.currentPage > this.pages) this.currentPage = this.pages;
+      // Filter berubah -> kembali ke halaman pertama daftar grup.
+      this.groupPage = 1;
+    },
+    yearGroups() {
+      // Jumlah grup menyusut (mis. setelah hapus) -> jepit halaman aktif.
+      if (this.groupCount < 1) {
+        this.groupPage = 1;
+      } else if (this.groupPage > this.groupCount) {
+        this.groupPage = this.groupCount;
+      }
     },
     // Schedule diganti di modal Add -> daftar Periode menyempit, pilihan yang
     // tidak sah (mis. 'Semua Periode' atau bulan bukan ke-3 triwulan) diganti.
@@ -1603,6 +1681,22 @@ export default {
     // Kode divisi dari opsi dropdown (atau string kode langsung).
     divisiCode(opt) {
       return divisiCodeOf(opt);
+    },
+    // Geser halaman per divisi/cabang.
+    prevGroup() {
+      if (this.showAllGroups) return;
+      if (this.currentGroupIndex > 1) {
+        this.groupPage = this.currentGroupIndex - 1;
+      }
+    },
+    nextGroup() {
+      if (this.showAllGroups) return;
+      if (this.currentGroupIndex < this.groupCount) {
+        this.groupPage = this.currentGroupIndex + 1;
+      }
+    },
+    toggleShowAll() {
+      this.showAllGroups = !this.showAllGroups;
     },
     // Geser halaman per periode.
     prevPeriode() {
@@ -2261,7 +2355,7 @@ export default {
         return;
       }
       const all = [];
-      this.yearRows.forEach((y) => all.push(...this.yearRowKeys(y)));
+      this.visibleYearRows.forEach((y) => all.push(...this.yearRowKeys(y)));
       this.selectedKeys = Array.from(new Set(all));
     },
     toggleDeleteYear(y) {
