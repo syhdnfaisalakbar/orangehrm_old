@@ -766,6 +766,7 @@
           <div v-if="yearGroups.length" class="orangehrm-pagination">
             <oxd-button
               display-type="ghost"
+              class="orangehrm-btn-kuning orangehrm-pager-btn"
               :label="'Sebelumnya'"
               type="button"
               :disabled="showAllGroups || currentGroupIndex <= 1"
@@ -781,6 +782,7 @@
             </oxd-text>
             <oxd-button
               display-type="ghost"
+              class="orangehrm-btn-kuning orangehrm-pager-btn"
               :label="'Berikutnya'"
               type="button"
               :disabled="showAllGroups || currentGroupIndex >= groupCount"
@@ -3817,6 +3819,12 @@ export default {
   justify-content: center;
   gap: 0.75rem;
   margin-top: 0.75rem;
+}
+
+// Tombol Sebelumnya/Berikutnya ikut kuning seperti Simpan & Ajukan Verifikasi.
+.orangehrm-pagination .orangehrm-pager-btn {
+  min-width: 104px;
+  border-radius: 6px;
 }
 
 .orangehrm-pagination-label {
