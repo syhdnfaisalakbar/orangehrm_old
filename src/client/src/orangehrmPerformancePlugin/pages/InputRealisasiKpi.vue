@@ -351,27 +351,19 @@
                 <oxd-text type="card-body">{{ editForm.indikator }}</oxd-text>
               </oxd-grid-item>
               <oxd-grid-item>
-                <template v-if="isAdmin">
-                  <!-- ADMIN: divisi DIBUAT NON-AKTIF (permintaan Pak 2026-12-08).
-                       Memindah indikator ke divisi lain lewat Edit akan
-                       memecah konteks bobot 100% per divisi/cabang. -->
-                  <label class="orangehrm-modal-label">Divisi</label>
-                  <oxd-input-field
-                    v-model="editForm.division"
-                    type="select"
-                    :options="divisionOptions"
-                    :disabled="true"
-                  />
-                  <oxd-text tag="p" class="orangehrm-field-hint">
-                    Divisi tidak dapat diubah saat edit.
-                  </oxd-text>
-                </template>
-                <template v-else>
-                  <label class="orangehrm-modal-label">Divisi</label>
-                  <oxd-text type="card-body">{{
-                    divisiName(editForm.divisi)
-                  }}</oxd-text>
-                </template>
+                <!-- Divisi DIBUAT NON-AKTIF untuk SEMUA role (admin & ESS),
+                     permintaan Pak 2026-12-08. Memindah indikator ke divisi lain
+                     lewat Edit akan memecah konteks bobot 100% per divisi/cabang. -->
+                <label class="orangehrm-modal-label">Divisi</label>
+                <oxd-input-field
+                  v-model="editForm.division"
+                  type="select"
+                  :options="divisionOptions"
+                  :disabled="true"
+                />
+                <oxd-text tag="p" class="orangehrm-field-hint">
+                  Divisi tidak dapat diubah saat edit.
+                </oxd-text>
               </oxd-grid-item>
               <oxd-grid-item>
                 <label class="orangehrm-modal-label">Cabang</label>
