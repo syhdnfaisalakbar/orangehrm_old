@@ -562,38 +562,6 @@
             </span>
           </div>
 
-          <!-- Pagination per divisi/cabang (permintaan Pak 2026-12-08) -->
-          <div v-if="yearGroups.length" class="orangehrm-pagination">
-            <oxd-button
-              display-type="ghost"
-              :label="'Sebelumnya'"
-              type="button"
-              :disabled="showAllGroups || currentGroupIndex <= 1"
-              @click="prevGroup"
-            />
-            <oxd-text tag="p" class="orangehrm-pagination-label">
-              <template v-if="showAllGroups">
-                Semua divisi/cabang ({{ groupCount }})
-              </template>
-              <template v-else>
-                {{ groupPageLabel }} · {{ currentGroupLabel }}
-              </template>
-            </oxd-text>
-            <oxd-button
-              display-type="ghost"
-              :label="'Berikutnya'"
-              type="button"
-              :disabled="showAllGroups || currentGroupIndex >= groupCount"
-              @click="nextGroup"
-            />
-            <oxd-button
-              display-type="secondary"
-              :label="showAllGroups ? 'Halaman per Cabang' : 'Tampilkan Semua'"
-              type="button"
-              @click="toggleShowAll"
-            />
-          </div>
-
           <div class="orangehrm-table-wrap">
             <table
               class="oxd-table-data orangehrm-kpi-table orangehrm-kpi-year"
@@ -792,6 +760,38 @@
                 </template>
               </tbody>
             </table>
+          </div>
+
+          <!-- Pagination per divisi/cabang (dipindah ke bawah tabel, Pak 2026-12-08) -->
+          <div v-if="yearGroups.length" class="orangehrm-pagination">
+            <oxd-button
+              display-type="ghost"
+              :label="'Sebelumnya'"
+              type="button"
+              :disabled="showAllGroups || currentGroupIndex <= 1"
+              @click="prevGroup"
+            />
+            <oxd-text tag="p" class="orangehrm-pagination-label">
+              <template v-if="showAllGroups">
+                Semua divisi/cabang ({{ groupCount }})
+              </template>
+              <template v-else>
+                {{ groupPageLabel }} · {{ currentGroupLabel }}
+              </template>
+            </oxd-text>
+            <oxd-button
+              display-type="ghost"
+              :label="'Berikutnya'"
+              type="button"
+              :disabled="showAllGroups || currentGroupIndex >= groupCount"
+              @click="nextGroup"
+            />
+            <oxd-button
+              display-type="secondary"
+              :label="showAllGroups ? 'Halaman per Cabang' : 'Tampilkan Semua'"
+              type="button"
+              @click="toggleShowAll"
+            />
           </div>
         </div>
 
