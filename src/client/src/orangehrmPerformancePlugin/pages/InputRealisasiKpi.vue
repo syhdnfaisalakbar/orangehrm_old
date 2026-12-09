@@ -352,13 +352,19 @@
               </oxd-grid-item>
               <oxd-grid-item>
                 <template v-if="isAdmin">
-                  <!-- ADMIN: divisi BISA diubah (dropdown). -->
+                  <!-- ADMIN: divisi DIBUAT NON-AKTIF (permintaan Pak 2026-12-08).
+                       Memindah indikator ke divisi lain lewat Edit akan
+                       memecah konteks bobot 100% per divisi/cabang. -->
                   <label class="orangehrm-modal-label">Divisi</label>
                   <oxd-input-field
                     v-model="editForm.division"
                     type="select"
                     :options="divisionOptions"
+                    :disabled="true"
                   />
+                  <oxd-text tag="p" class="orangehrm-field-hint">
+                    Divisi tidak dapat diubah saat edit.
+                  </oxd-text>
                 </template>
                 <template v-else>
                   <label class="orangehrm-modal-label">Divisi</label>
@@ -3819,6 +3825,13 @@ export default {
   justify-content: center;
   gap: 0.75rem;
   margin-top: 0.75rem;
+}
+
+// Keterangan kecil di bawah field yang dinonaktifkan.
+.orangehrm-field-hint {
+  margin-top: 0.25rem;
+  font-size: 11px;
+  color: #929baa;
 }
 
 // Tombol Sebelumnya/Berikutnya ikut kuning seperti Simpan & Ajukan Verifikasi.
