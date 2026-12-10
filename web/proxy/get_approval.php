@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/_config.php';
 require_once __DIR__ . '/_kpi_scope.php';
+require_once __DIR__ . '/_kpi_verifikasi_switch.php';
 /**
  * get_approval.php
  *
@@ -124,6 +125,9 @@ try {
         'status' => 'success',
         'data' => [
             'is_admin'         => $isAdmin,
+            // Proses verifikasi achievement bisa dinonaktifkan
+            // (web/proxy/_kpi_verifikasi_switch.php).
+            'verifikasi_enabled' => kpiAchVerifikasiAktif(),
             'current_division' => $isAdmin ? '' : ($divisions[0] ?? ''),
             'divisions'        => $divisions,
             'rows'             => $rows,

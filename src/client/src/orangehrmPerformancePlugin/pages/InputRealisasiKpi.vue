@@ -855,13 +855,21 @@
             type="button"
             @click="saveDraft"
           />
+          <!-- Verifikasi achievement BISA DINONAKTIFKAN dari server
+               (web/proxy/_kpi_verifikasi_switch.php). Permintaan Pak 2026-12-10:
+               proses verifikasi di-disable dulu, cukup Simpan sebagai draft. -->
           <oxd-button
+            v-if="verifikasiEnabled"
             class="orangehrm-left-space orangehrm-btn-kuning"
             display-type="warning"
             :label="'Ajukan Verifikasi & Approve'"
             type="submit"
             :disabled="!hasSelection"
           />
+          <oxd-text v-else tag="p" class="orangehrm-verif-off">
+            Verifikasi achievement sementara dinonaktifkan — angka tetap bisa
+            disimpan sebagai draft lewat tombol Simpan.
+          </oxd-text>
         </oxd-form-actions>
       </oxd-form>
     </div>
@@ -1033,6 +1041,8 @@ export default {
     return {
       isLoading: true,
       isAdmin: false,
+      // Saklar dari server: proses verifikasi achievement aktif/nonaktif.
+      verifikasiEnabled: true,
       currentDivision: '',
       divisions: [],
       locations: [],
@@ -2867,6 +2877,7 @@ export default {
         if (json.status === 'success') {
           const d = json.data;
           this.isAdmin = d.is_admin;
+          this.verifikasiEnabled = d.verifikasi_enabled !== false;
           this.currentDivision = d.current_division;
           this.divisions = d.divisions || [];
           this.locations = d.locations || [];
@@ -4310,6 +4321,14 @@ export default {
   letter-spacing: 0.02em;
   white-space: nowrap;
   vertical-align: middle;
+}
+
+// Keterangan saat proses verifikasi achievement dinonaktifkan.
+.orangehrm-verif-off {
+  margin: 0 0 0 0.75rem;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .orangehrm-ach-approval {

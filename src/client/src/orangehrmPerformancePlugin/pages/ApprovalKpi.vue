@@ -123,9 +123,17 @@
           <oxd-text type="subtitle-2" class="orangehrm-count">
             {{ filteredRows.length }} baris menunggu persetujuan
           </oxd-text>
+          <oxd-text
+            v-if="!verifikasiEnabled"
+            tag="p"
+            class="orangehrm-verif-off"
+          >
+            Proses verifikasi achievement sedang dinonaktifkan — tombol
+            Approve/Reject disembunyikan sementara.
+          </oxd-text>
 
           <div
-            v-if="isAdmin && selectedIds.length"
+            v-if="isAdmin && verifikasiEnabled && selectedIds.length"
             class="orangehrm-bulk-actions"
           >
             <oxd-text type="subtitle-2" class="orangehrm-bulk-info"
@@ -220,7 +228,13 @@
                     class="orangehrm-btn-history"
                     @click="openHistory(r)"
                   />
-                  <template v-if="isAdmin && r.approval_status === 'Menunggu'">
+                  <template
+                    v-if="
+                      isAdmin &&
+                      verifikasiEnabled &&
+                      r.approval_status === 'Menunggu'
+                    "
+                  >
                     <oxd-icon-button
                       :with-container="false"
                       name="checkmark"
@@ -508,6 +522,8 @@ export default {
     return {
       loading: true,
       isAdmin: false,
+      // Saklar server: proses verifikasi achievement aktif/nonaktif.
+      verifikasiEnabled: true,
       currentDivision: '',
       divisions: [],
       rows: [],
@@ -697,6 +713,7 @@ export default {
         if (json.status === 'success') {
           const d = json.data;
           this.isAdmin = d.is_admin;
+          this.verifikasiEnabled = d.verifikasi_enabled !== false;
           this.currentDivision = d.current_division;
           this.divisions = d.divisions || [];
           this.rows = d.rows || [];
@@ -1130,6 +1147,14 @@ export default {
     pointer-events: none;
   }
 }
+// Keterangan saat proses verifikasi achievement dinonaktifkan.
+.orangehrm-verif-off {
+  margin: 0 0 0.5rem;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .orangehrm-change {
   color: #303030;
   font-size: 12px;

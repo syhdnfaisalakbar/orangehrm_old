@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/_config.php';
 require_once __DIR__ . '/_kpi_scope.php';
+require_once __DIR__ . '/_kpi_verifikasi_switch.php';
 /**
  * get_kpi_realisasi.php
  *
@@ -334,6 +335,9 @@ try {
             'divisions'        => $divisions,
             'locations'        => $locations,
             'allowed_cabangs'  => $isAdmin ? null : $scope['cabang_by_divisi'],
+            // Saklar UI: tombol "Ajukan Verifikasi & Approve" disembunyikan
+            // kalau proses verifikasi achievement sedang dinonaktifkan.
+            'verifikasi_enabled' => kpiAchVerifikasiAktif(),
             'rows'             => $rows,
         ],
     ]);

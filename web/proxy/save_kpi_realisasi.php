@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/_config.php';
+require_once __DIR__ . '/_kpi_verifikasi_switch.php';
 /**
  * save_kpi_realisasi.php
  *
@@ -44,6 +45,15 @@ if (!is_array($data) || !isset($data['rows']) || !is_array($data['rows'])) {
 }
 $emp    = isset($data['emp']) ? (int)$data['emp'] : 0;
 $submitted = !empty($data['submit']);
+// Verifikasi achievement dinonaktifkan sementara (permintaan Pak 2026-12-10):
+// tolak submit, tapi simpan draft tetap jalan.
+if ($submitted && !kpiAchVerifikasiAktif()) {
+    echo json_encode([
+        'status'  => 'error',
+        'message' => 'Proses verifikasi achievement sedang dinonaktifkan. Gunakan tombol Simpan untuk menyimpan sebagai draft.',
+    ]);
+    exit;
+}
 
 function computeScore($lower, $target, $real) {
     if ($real === null || $real === '') return [null, null];

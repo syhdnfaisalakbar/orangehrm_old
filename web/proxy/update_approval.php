@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/_config.php';
 require_once __DIR__ . '/_kpi_scope.php';
+require_once __DIR__ . '/_kpi_verifikasi_switch.php';
 /**
  * update_approval.php
  *
@@ -42,6 +43,15 @@ if (empty($ids) && isset($d['id'])) {
     if ($i > 0) $ids[] = $i;
 }
 $ids = array_values(array_unique($ids));
+
+// Verifikasi achievement dinonaktifkan sementara (permintaan Pak 2026-12-10).
+if (!kpiAchVerifikasiAktif()) {
+    echo json_encode([
+        'status'  => 'error',
+        'message' => 'Proses verifikasi achievement sedang dinonaktifkan.',
+    ]);
+    exit;
+}
 
 $out = ['status'=>'error','message'=>'Aksi tidak valid'];
 try {
