@@ -3890,9 +3890,16 @@ export default {
             }
             pesan = pesan ? pesan : json.message;
           }
-          if (pesan) this.$toast.success(pesan);
+          // Popup berhasil (permintaan Pak 2026-12-10): konfirmasi eksplisit
+          // setelah simpan, bukan toast yang cepat hilang.
           this.editCancel();
           await this.fetchData();
+          await Swal.fire({
+            icon: 'success',
+            title: 'Berhasil Disimpan',
+            text: pesan || 'Perubahan indikator berhasil disimpan.',
+            confirmButtonText: 'OK',
+          });
         } else {
           // ESS: rumus DISIMPAN LANGSUNG (tanpa approval). Target/bobot/schedule
           // (kalau ikut diubah) tetap diajukan ke Approval KPI.
