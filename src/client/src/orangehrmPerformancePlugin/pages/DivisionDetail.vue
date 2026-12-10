@@ -63,16 +63,17 @@
             <!-- Tombol Export PDF sengaja dihilangkan (permintaan Pak).
                  Method onClickExportPdf + builder PDF tetap disimpan di file ini
                  supaya mudah diaktifkan lagi kalau nanti dibutuhkan. -->
-            <!-- Tombol "Export Excel" (.xlsx, zero-dep). Warna success (hijau)
-                 supaya beda dari tombol Search. Diexport = SEMUA baris hasil
-                 filter (bukan hanya halaman pagination aktif), isinya mirror
-                 tabel + baris total periode. -->
+            <!-- Tombol "Export" (.xlsx, zero-dep). Warna success (hijau) supaya
+                 beda dari tombol Search. Diexport = SEMUA baris hasil filter
+                 (bukan hanya halaman pagination aktif) dan kolomnya PERSIS tabel:
+                 Indikator | Divisi | Cabang | Target | Bobot | Year | Schedule |
+                 Jan..Des | AVG Ach | AVG KPI Ach + baris KPI Ach per divisi. -->
             <oxd-button
               class="orangehrm-left-space"
               display-type="success"
-              :label="'Export Excel'"
+              :label="'Export'"
               type="button"
-              :disabled="isLoading || periodeRows.length === 0"
+              :disabled="isLoading || yearBlocks.length === 0"
               @click="exportExcel"
             />
           </oxd-form-actions>
@@ -372,21 +373,37 @@
 import {OxdBarChart} from '@ohrm/oxd';
 import {buildGroupedTablePdf} from '../utils/kpiReportPdf';
 import {divisiName as divisiNameOf} from '../utils/divisi';
-import {
-  downloadXlsx,
-  statusStyleForColor,
-  XLSX_STYLE,
-} from '../utils/xlsxReport';
+import {downloadXlsx, XLSX_STYLE} from '../utils/xlsxReport';
 import Swal from 'sweetalert2';
 
-// Kolom file Export Excel (.xlsx) — mirror kolom tabel Division Detail.
+// Kolom file Export (.xlsx) — PERSIS kolom tabel tahunan Division Detail:
+// Indikator | Divisi | Cabang | Target | Bobot | Year | Schedule | Jan..Des |
+// AVG Ach | AVG KPI Ach, ditambah baris "KPI Ach" per grup divisi.
+const EXPORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
 const EXPORT_COLUMNS = [
   {title: 'Indikator', width: 38},
-  {title: 'Periode', width: 14},
-  {title: 'Cabang', width: 12},
   {title: 'Divisi', width: 18},
-  {title: 'Skor', width: 10},
-  {title: 'Status', width: 26},
+  {title: 'Cabang', width: 12},
+  {title: 'Target', width: 10},
+  {title: 'Bobot', width: 9},
+  {title: 'Year', width: 8},
+  {title: 'Schedule', width: 13},
+  ...EXPORT_MONTHS.map((t) => ({title: t, width: 7})),
+  {title: 'AVG Ach', width: 11},
+  {title: 'AVG KPI Ach', width: 13},
 ];
 
 // Jumlah BARIS per halaman tabel Division Detail. Pagination dipotong per BARIS
@@ -1401,18 +1418,20 @@ export default {
         this.tahunLabel,
       )}-${slug(this.bulanLabel)}-${slug(this.cabangLabel)}-${stamp}.${ext}`;
     },
-    // --- Export Excel (.xlsx, zero-dep) ---------------------------------
-    // Diexport = SEMUA baris hasil filter (bukan hanya halaman pagination
-    // aktif), bentuknya mirror tabel: baris indikator + baris "Total Skor
-    // Rata-rata" tiap periode. Zero dependency: pakai util xlsxReport.
+    // --- Export (.xlsx, zero-dep) ----------------------------------------
+    // Isi file = TABEL Division Detail apa adanya: dikelompokkan per tahun lalu
+    // per divisi, kolomnya sama (Indikator | Divisi | Cabang | Target | Bobot |
+    // Year | Schedule | Jan..Des | AVG Ach | AVG KPI Ach) dan tiap grup ditutup
+    // baris "KPI Ach". Diexport = SEMUA baris hasil filter, bukan hanya halaman
+    // pagination yang sedang tampil. Zero dependency: pakai util xlsxReport.
     exportExcel() {
-      const groups = this.periodeGroups;
-      if (!groups.length) {
+      const blocks = this.yearBlocks;
+      if (!blocks.length) {
         this.$toast.error('Tidak ada data untuk di-export.');
         return;
       }
       const rows = [];
-      rows.push([{v: 'Divisi Detail - Laporan KPI', s: XLSX_STYLE.TITLE}]);
+      rows.push([{v: 'Division Detail - Laporan KPI', s: XLSX_STYLE.TITLE}]);
       rows.push([
         {
           v: `Divisi: ${this.divisiLabel}    Tahun: ${this.tahunLabel}    Bulan: ${this.bulanLabel}    Cabang: ${this.cabangLabel}`,
@@ -1424,53 +1443,65 @@ export default {
       rows.push(
         EXPORT_COLUMNS.map((c) => ({v: c.title, s: XLSX_STYLE.HEADER})),
       );
-      for (const g of groups) {
-        for (const r of g.rows) rows.push(this.exportDataRow(r));
-        rows.push(this.exportTotalRow(g));
+      for (const blk of blocks) {
+        // Pemisah tahun (pita abu) — sama seperti judul "Tahun XXXX" di tabel.
+        rows.push([
+          {v: `Tahun ${blk.year}`, s: XLSX_STYLE.TOTAL_LABEL},
+          ...EXPORT_COLUMNS.slice(1).map(() => ({
+            v: '',
+            s: XLSX_STYLE.TOTAL_LABEL,
+          })),
+        ]);
+        for (const g of blk.groups) {
+          for (const y of g.rows) rows.push(this.exportDataRow(y, blk.year));
+          rows.push(this.exportTotalRow(g));
+        }
       }
       downloadXlsx({
         fileName: this.buildExportFileName('xlsx'),
-        sheetName: 'Divisi Detail',
+        sheetName: 'Division Detail',
         columns: EXPORT_COLUMNS,
         rows,
       });
     },
-    // Baris indikator: nilai yang TAMPIL di tabel (Skor dari computeScoreOf,
-    // Status dari skor server) supaya file == layar == Export PDF.
-    exportDataRow(r) {
-      const skor = this.computeScoreOf(r);
+    // Satu baris indikator — nilai yang TAMPIL di sel tabel (cellAch, AVG Ach,
+    // AVG KPI Ach) supaya file == layar.
+    exportDataRow(y, year) {
       return [
-        {v: r.indikator || '', s: XLSX_STYLE.CELL},
-        {v: this.formatPeriode(r.periode), s: XLSX_STYLE.CENTER},
-        {v: r.cabang || 'HO', s: XLSX_STYLE.CENTER},
-        {v: this.divisiName(r.divisi), s: XLSX_STYLE.CELL},
-        {v: skor === null ? '' : Math.round(skor * 10) / 10, s: XLSX_STYLE.PCT},
-        {
-          v: this.statusTextFor(r.skor),
-          s: statusStyleForColor(statusInfo(r.skor).cls),
-        },
+        {v: y.indikator || '', s: XLSX_STYLE.CELL},
+        {v: this.divisiName(y.divisi), s: XLSX_STYLE.CELL},
+        {v: y.cabang || 'HO', s: XLSX_STYLE.CENTER},
+        {v: `${y.target}${y.satuan || ''}`, s: XLSX_STYLE.CENTER},
+        {v: `${y.bobot}%`, s: XLSX_STYLE.CENTER},
+        {v: String(year), s: XLSX_STYLE.CENTER},
+        {v: y.schedule || '', s: XLSX_STYLE.CENTER},
+        ...EXPORT_MONTHS.map((_, i) => ({
+          // Tabel menampilkan '—' untuk sel kosong; file harus sama.
+          v: this.cellAch(y, i + 1) === '' ? '—' : this.cellAch(y, i + 1),
+          s: XLSX_STYLE.CENTER,
+        })),
+        {v: this.rowAvgAch(y), s: XLSX_STYLE.CENTER},
+        {v: this.rowAvg(y), s: XLSX_STYLE.CENTER},
       ];
     },
-    // Baris TOTAL per periode (pita abu) + skor rata-rata & statusnya.
+    // Baris "KPI Ach" per grup divisi (pita abu): total bobot, jumlah KPI Ach
+    // tiap bulan, AVG Ach, dan AVG KPI Ach — sama dengan baris total di tabel.
     exportTotalRow(g) {
-      const grey = {v: '', s: XLSX_STYLE.TOTAL_LABEL};
-      const skor = this.groupSkor(g);
+      const blank = {v: '', s: XLSX_STYLE.TOTAL_LABEL};
       return [
-        {
-          v: `Total Skor Rata-rata (${this.formatPeriode(g.periode)})`,
-          s: XLSX_STYLE.TOTAL_LABEL,
-        },
-        {...grey},
-        {...grey},
-        {...grey},
-        {
-          v: skor === null ? '' : Math.round(skor * 10) / 10,
-          s: XLSX_STYLE.TOTAL_PCT,
-        },
-        {
-          v: this.groupStatus(g),
-          s: statusStyleForColor(statusInfo(skor).cls),
-        },
+        {v: 'KPI Ach', s: XLSX_STYLE.TOTAL_LABEL},
+        {...blank},
+        {...blank},
+        {...blank},
+        {v: `${g.bobotTotal}%`, s: XLSX_STYLE.TOTAL_NUM},
+        {...blank},
+        {...blank},
+        ...EXPORT_MONTHS.map((_, i) => ({
+          v: this.groupMonth(g, i + 1),
+          s: XLSX_STYLE.TOTAL_NUM,
+        })),
+        {v: this.groupAvgAch(g), s: XLSX_STYLE.TOTAL_NUM},
+        {v: this.groupAvg(g), s: XLSX_STYLE.TOTAL_PCT},
       ];
     },
     // Susun busur dome kiri(180°)→atas(90°)→kanan(0°) sbg polyline (dialamatkan
