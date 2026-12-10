@@ -371,6 +371,41 @@
               </oxd-grid-item>
             </oxd-grid>
           </oxd-form-row>
+          <!-- Pemilihan bulan (permintaan Pak 2026-12-10): Target/Bobot yang
+               diubah hanya berlaku untuk bulan ini, bulan lain tidak berubah.
+               Hanya admin; ESS tetap lewat pengajuan approval seperti biasa. -->
+          <oxd-form-row v-if="isAdmin">
+            <oxd-grid :cols="2" class="orangehrm-full-width-grid">
+              <oxd-grid-item>
+                <oxd-input-field
+                  v-model="editForm.tahun"
+                  type="select"
+                  :label="'Year'"
+                  :options="editTahunOptions"
+                  :clearable="false"
+                  required
+                  :rules="rules.tahun"
+                  @update:model-value="syncEditMonth"
+                />
+              </oxd-grid-item>
+              <oxd-grid-item>
+                <oxd-input-field
+                  v-model="editForm.bulan"
+                  type="select"
+                  :label="'Bulan'"
+                  :options="editBulanOptions"
+                  :clearable="false"
+                  required
+                  :rules="rules.tahun"
+                  @update:model-value="syncEditMonth"
+                />
+              </oxd-grid-item>
+            </oxd-grid>
+            <oxd-text tag="p" class="orangehrm-field-hint">
+              Target/Bobot yang diubah hanya berlaku untuk bulan yang dipilih.
+              Bulan lain tetap memakai nilai sebelumnya.
+            </oxd-text>
+          </oxd-form-row>
           <oxd-form-row>
             <oxd-grid :cols="3" class="orangehrm-full-width-grid">
               <oxd-grid-item>
@@ -397,6 +432,7 @@
                   type="select"
                   :label="'Schedule'"
                   :options="scheduleOptions"
+                  @update:model-value="onEditScheduleChange"
                 />
               </oxd-grid-item>
             </oxd-grid>
@@ -1149,6 +1185,39 @@ export default {
     },
     filterCabangOptions() {
       return [{id: 0, label: 'Semua'}, ...this.locationOptions];
+    },
+    // ==== Modal Edit: pilihan Year + Bulan (permintaan Pak 2026-12-10) ====
+    // Year: tahun yang ada datanya + tahun filter aktif + tahun berjalan.
+    editTahunOptions() {
+      const set = new Set();
+      this.rows.forEach((r) => {
+        const y = String(r.periode || '').slice(0, 4);
+        if (/^\d{4}$/.test(y)) set.add(y);
+      });
+      if (this.applied && this.applied.year) set.add(String(this.applied.year));
+      set.add(String(new Date().getFullYear()));
+      return Array.from(set)
+        .sort((a, b) => Number(b) - Number(a))
+        .map((y) => ({id: y, label: y}));
+    },
+    // Bulan: hanya bulan jadwal indikator (Bulanan = 12, Triwulan/Semester/
+    // Annual mengikuti schedule).
+    editBulanOptions() {
+      const sch = this.editForm && this.editForm.schedule;
+      const label = sch && sch.label ? sch.label : '';
+      const months = this.scheduleMonths(label) || [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+      ];
+      return months.map((m) => ({id: m, label: MONTH_NAMES[m - 1]}));
+    },
+    // Periode terpilih di modal Edit (YYYY-MM).
+    editPeriode() {
+      const f = this.editForm;
+      if (!f) return '';
+      const y = f.tahun && typeof f.tahun === 'object' ? f.tahun.id : f.tahun;
+      const m = f.bulan && typeof f.bulan === 'object' ? f.bulan.id : f.bulan;
+      if (!y || !m) return '';
+      return `${y}-${String(m).padStart(2, '0')}`;
     },
     scheduleOptions() {
       return [
@@ -3508,15 +3577,100 @@ export default {
         ) || null
       );
     },
+    // Baris (setup) yang memiliki sel untuk bulan terpilih. Satu indikator bisa
+    // punya setup berbeda per bulan (mis. setup periode 2026-10 vs setup umum),
+    // jadi target/bobot per bulan harus disimpan pada setup bulan itu.
+    findEditMonthRow(periode) {
+      const f = this.editForm;
+      if (!f || !periode) return null;
+      const ind = String(f.indikator || '')
+        .trim()
+        .toLowerCase();
+      const cab = f.cabangRaw || '';
+      return (
+        this.rows.find(
+          (r) =>
+            r.divisi === f.divisi &&
+            (r.cabang || '') === cab &&
+            String(r.periode || '') === periode &&
+            String(r.indikator || '')
+              .trim()
+              .toLowerCase() === ind,
+        ) || null
+      );
+    },
+    // Setelah Year/Bulan/Schedule diganti: tampilkan Target & Bobot efektif
+    // bulan itu (snapshot kalau ada, kalau tidak nilai setup bulan tersebut).
+    syncEditMonth() {
+      const f = this.editForm;
+      if (!f) return;
+      const periode = this.editPeriode;
+      if (!periode) return;
+      const row = this.findEditMonthRow(periode);
+      if (!row) return;
+      const tgt =
+        row.target_fix !== null && row.target_fix !== undefined
+          ? row.target_fix
+          : row.target;
+      const bbt =
+        row.bobot_fix !== null && row.bobot_fix !== undefined
+          ? row.bobot_fix
+          : row.bobot;
+      f.setup_id = row.setup_id;
+      f.target = fmtTargetValue(tgt);
+      f.bobot = bbt;
+      f.orig = {
+        ...(f.orig || {}),
+        target: String(f.target ?? ''),
+        bobot: String(f.bobot ?? ''),
+      };
+    },
+    // Schedule diganti: bulan terpilih dijepit ke bulan jadwal baru.
+    onEditScheduleChange() {
+      const f = this.editForm;
+      if (!f) return;
+      const label = f.schedule && f.schedule.label ? f.schedule.label : '';
+      const months = this.scheduleMonths(label) || [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+      ];
+      const cur = f.bulan && typeof f.bulan === 'object' ? f.bulan.id : f.bulan;
+      if (!months.includes(Number(cur))) {
+        const b = months[0];
+        f.bulan = {id: b, label: MONTH_NAMES[b - 1]};
+      }
+      this.syncEditMonth();
+    },
     openEdit(r) {
       const d = this.getDraft(r.setup_id);
       const origTarget = fmtTargetValue(d ? d.target : r.target);
       const origBobot = d ? d.bobot : r.bobot;
       const origSchedule = d ? d.schedule : r.schedule;
+      // Default Year/Bulan modal Edit: ikut periode baris yang diklik, lalu
+      // dijepit ke bulan yang diizinkan Schedule indikator.
+      const schOpt = this.scheduleToOption(origSchedule);
+      const ALL_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+      const schedMonths =
+        this.scheduleMonths(schOpt && schOpt.label ? schOpt.label : '') ||
+        ALL_MONTHS;
+      const perRow = /^\d{4}-\d{2}$/.test(String(r.periode || ''))
+        ? String(r.periode)
+        : '';
+      const tahunAwal = perRow
+        ? perRow.slice(0, 4)
+        : String(this.applied.year || new Date().getFullYear());
+      let bulanAwal = perRow
+        ? Number(perRow.slice(5, 7))
+        : new Date().getMonth() + 1;
+      if (!schedMonths.includes(bulanAwal)) bulanAwal = schedMonths[0];
       this.editForm = {
         setup_id: r.setup_id,
         indikator: r.indikator,
         divisi: r.divisi,
+        // Cabang mentah (NULL/'' = HO) — dipakai simpan target/bobot per bulan.
+        cabangRaw: r.cabang || '',
+        // Bulan yang akan diubah target/bobot-nya (admin).
+        tahun: {id: tahunAwal, label: tahunAwal},
+        bulan: {id: bulanAwal, label: MONTH_NAMES[bulanAwal - 1]},
         // Opsi divisi utk dropdown edit (ADMIN saja). Untuk non-admin tetap
         // dipakai divisi string read-only.
         division:
@@ -3526,7 +3680,7 @@ export default {
         cabang: r.cabang || 'HO',
         bobot: origBobot,
         target: origTarget,
-        schedule: this.scheduleToOption(origSchedule),
+        schedule: schOpt,
         // Rumus Perhitungan KPI Ach (permintaan Pak 2026-12-07) — bisa diubah
         // di modal Edit oleh admin MAUPUN user ESS.
         rumus: this.rumusOptionOf(r),
@@ -3543,6 +3697,8 @@ export default {
               : 0,
         },
       };
+      // Samakan setup_id + Target/Bobot dengan bulan default yang terpilih.
+      this.syncEditMonth();
       this.showEdit = true;
     },
     editCancel() {
@@ -3669,23 +3825,74 @@ export default {
       }
       try {
         if (this.isAdmin) {
-          // Admin: update langsung (save_setup_kpi.php), termasuk rumus.
-          const res = await fetch(
-            `${this.getBaseUrl()}/proxy/save_setup_kpi.php`,
-            {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify(body),
-            },
-          );
-          const json = await res.json();
-          if (json.status === 'success') {
-            this.$toast.success(json.message);
-            this.editCancel();
-            await this.fetchData();
-          } else {
-            this.$toast.error(json.message || 'Gagal memperbarui indikator.');
+          // Admin (permintaan Pak 2026-12-10): Target & Bobot disimpan PER BULAN
+          // lewat save_kpi_periode_override.php (snapshot), jadi KPI Ach bulan
+          // lain TIDAK berubah. Schedule & Rumus tetap di level indikator
+          // (save_setup_kpi.php) dan dikirim dengan target/bobot LAMA supaya
+          // definisi global tidak ikut bergeser.
+          const periode = this.editPeriode;
+          if (!periode) {
+            this.$toast.error('Year dan Bulan wajib dipilih.');
+            return;
           }
+          const schedChanged = String(o.schedule ?? '') !== schedNew;
+          const targetChanged =
+            String(o.target ?? '') !== String(f.target ?? '');
+          const bobotChanged = String(o.bobot ?? '') !== String(f.bobot ?? '');
+          let pesan = '';
+          if (targetChanged || bobotChanged) {
+            const ores = await fetch(
+              `${this.getBaseUrl()}/proxy/save_kpi_periode_override.php`,
+              {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                  emp: this.empNumber,
+                  setup_id: f.setup_id,
+                  divisi: divisi,
+                  cabang: f.cabangRaw || '',
+                  periode: periode,
+                  target: Number(f.target),
+                  bobot: Number(f.bobot),
+                }),
+              },
+            );
+            const ojson = await ores.json();
+            if (!ojson || ojson.status !== 'success') {
+              this.$toast.error(
+                (ojson && ojson.message) ||
+                  'Gagal menyimpan target/bobot bulan ini.',
+              );
+              return;
+            }
+            pesan = ojson.message || 'Target/bobot bulan tersimpan.';
+          }
+          if (schedChanged || rumusChanged) {
+            const res = await fetch(
+              `${this.getBaseUrl()}/proxy/save_setup_kpi.php`,
+              {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                  ...body,
+                  // target/bobot lama: jangan ubah definisi global.
+                  target: Number(o.target),
+                  bobot: Number(o.bobot),
+                }),
+              },
+            );
+            const json = await res.json();
+            if (!json || json.status !== 'success') {
+              this.$toast.error(
+                (json && json.message) || 'Gagal memperbarui indikator.',
+              );
+              return;
+            }
+            pesan = pesan ? pesan : json.message;
+          }
+          if (pesan) this.$toast.success(pesan);
+          this.editCancel();
+          await this.fetchData();
         } else {
           // ESS: rumus DISIMPAN LANGSUNG (tanpa approval). Target/bobot/schedule
           // (kalau ikut diubah) tetap diajukan ke Approval KPI.
