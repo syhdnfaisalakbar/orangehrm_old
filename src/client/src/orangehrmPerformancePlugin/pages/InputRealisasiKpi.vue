@@ -866,10 +866,6 @@
             type="submit"
             :disabled="!hasSelection"
           />
-          <oxd-text v-else tag="p" class="orangehrm-verif-off">
-            Verifikasi achievement sementara dinonaktifkan — angka tetap bisa
-            disimpan sebagai draft lewat tombol Simpan.
-          </oxd-text>
         </oxd-form-actions>
       </oxd-form>
     </div>
@@ -4321,14 +4317,6 @@ export default {
   letter-spacing: 0.02em;
   white-space: nowrap;
   vertical-align: middle;
-}
-
-// Keterangan saat proses verifikasi achievement dinonaktifkan.
-.orangehrm-verif-off {
-  margin: 0 0 0 0.75rem;
-  color: #b45309;
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .orangehrm-ach-approval {
