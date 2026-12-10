@@ -742,9 +742,9 @@
                       <span
                         v-if="pendingEdit(y.ref)"
                         class="orangehrm-editpending orangehrm-editpending-link"
-                        title="Perubahan target/bobot sudah masuk Approval KPI (tab Edit Indikator), menunggu keputusan admin. Klik untuk membuka."
+                        title="Pengajuan Target/Bobot sudah masuk Approval KPI (tab Edit Indikator), menunggu keputusan BOD/Admin. Klik untuk membuka."
                         @click="openApprovalPending()"
-                        >&#9203; Waiting</span
+                        >&#9203; Target/Bobot: Waiting</span
                       >
                       <oxd-icon-button
                         v-else
@@ -757,8 +757,8 @@
                       <span
                         v-if="hasDraftEdit(y) && !pendingEdit(y.ref)"
                         class="orangehrm-draftedit"
-                        title="Perubahan target/bobot sudah disimpan tapi belum diajukan ke Approval"
-                        >&#9203; Waiting</span
+                        title="Perubahan Target/Bobot sudah disimpan tapi belum diajukan ke Approval"
+                        >&#9203; Target/Bobot: Draft</span
                       >
                       <oxd-icon-button
                         v-if="yearHasValue(y)"
@@ -2628,18 +2628,20 @@ export default {
       return map;
     },
     // Prioritas label: ada yang Ditolak > masih Menunggu > semua Disetujui.
+    // Diberi awalan "Verifikasi:" supaya tidak tertukar dengan pengajuan
+    // target/bobot (permintaan Pak 2026-12-10).
     yApprovalLabel(y) {
       const a = this.yApprovalMonths(y);
-      if (a.Ditolak.length) return 'Ditolak';
-      if (a.Menunggu.length) return 'Menunggu';
-      if (a.Disetujui.length) return 'Disetujui';
+      if (a.Ditolak.length) return 'Verifikasi: Ditolak';
+      if (a.Menunggu.length) return 'Verifikasi: Menunggu';
+      if (a.Disetujui.length) return 'Verifikasi: Disetujui';
       return '';
     },
     yApprovalClass(y) {
       const l = this.yApprovalLabel(y);
-      if (l === 'Ditolak') return 'status-red';
-      if (l === 'Menunggu') return 'status-yellow';
-      if (l === 'Disetujui') return 'status-green';
+      if (l.indexOf('Ditolak') !== -1) return 'status-red';
+      if (l.indexOf('Menunggu') !== -1) return 'status-yellow';
+      if (l.indexOf('Disetujui') !== -1) return 'status-green';
       return '';
     },
     // Tooltip: rincian bulan per status (biar tahu bulan mana yang sudah approve).
@@ -2650,7 +2652,10 @@ export default {
       if (a.Disetujui.length) parts.push(`Disetujui: ${nm(a.Disetujui)}`);
       if (a.Menunggu.length) parts.push(`Menunggu: ${nm(a.Menunggu)}`);
       if (a.Ditolak.length) parts.push(`Ditolak: ${nm(a.Ditolak)}`);
-      return parts.join(' • ');
+      // Jelas bahwa ini status VERIFIKASI ACHIEVEMENT, bukan target/bobot.
+      return parts.length
+        ? `Verifikasi Achievement — ${parts.join(' • ')}`
+        : '';
     },
     approvalBadgeClass(r) {
       // Badge status approval per baris: Menunggu(kuning)/Disetujui(hijau)/
