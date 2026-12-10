@@ -732,13 +732,10 @@
                       <span>{{ yScoreDisplay(y) }}</span>
                     </td>
                     <td class="orangehrm-aksi-cell">
-                      <span
-                        v-if="yApprovalLabel(y)"
-                        class="orangehrm-ach-approval"
-                        :class="yApprovalClass(y)"
-                        :title="yApprovalTitle(y)"
-                        >{{ yApprovalLabel(y) }}</span
-                      >
+                      <!-- Badge status verifikasi achievement TIDAK ditampilkan
+                           (permintaan Pak 2026-12-10): statusnya cukup dilihat di
+                           menu Approval tab Realisasi, kolom Aksi fokus ke
+                           pengajuan Target/Bobot + tombol Edit. -->
                       <span
                         v-if="pendingEdit(y.ref)"
                         class="orangehrm-editpending orangehrm-editpending-link"
