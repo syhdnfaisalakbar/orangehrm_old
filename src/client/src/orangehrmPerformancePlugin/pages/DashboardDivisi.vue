@@ -405,6 +405,8 @@ export default {
       isAdmin: false,
       currentDivision: '',
       divisions: [],
+      // Master lokasi/cabang dari ohrm_location (dipakai khusus divisi Sales).
+      locations: [],
       selectedDivisi: null,
       draftDivisi: null,
       // Filter cabang: default HO. Nilai DB kosong ('') = HO.
@@ -523,6 +525,15 @@ export default {
     cabangOptions() {
       const set = new Set(['HO']);
       this.rows.forEach((r) => set.add(this.cabangNorm(r.cabang)));
+      // Khusus divisi Sales (permintaan Pak 2026-12-09): dropdown Cabang memuat
+      // SEMUA cabang master (ohrm_location), termasuk yang belum punya data.
+      const d = this.draftDivisi || this.selectedDivisi;
+      const divId = d?.id ?? d;
+      if (divId === 'Sales') {
+        this.locations.forEach((l) => {
+          if (l && l.name) set.add(String(l.name).trim());
+        });
+      }
       const list = Array.from(set)
         .sort((a, b) => {
           if (a === 'HO') return -1;
@@ -1040,6 +1051,7 @@ export default {
           this.isAdmin = !!d.is_admin;
           this.currentDivision = d.current_division || '';
           this.divisions = d.divisions || [];
+          this.locations = d.locations || [];
           this.rows = d.rows || [];
           // Default filter Tahun: tahun berjalan bila ada datanya, kalau tidak
           // tahun terbaru yang tersedia.
@@ -1094,6 +1106,17 @@ export default {
     onSearch() {
       // Terapkan pilihan divisi dari dropdown ke tampilan.
       this.selectedDivisi = this.draftDivisi || this.divisionOptions[0];
+      // Kalau cabang terpilih tidak ada di daftar opsi divisi yang baru (mis. cabang
+      // master khusus Sales), kembalikan ke HO supaya select tidak menampilkan nilai asing.
+      const cur = this.selectedCabang?.id ?? this.selectedCabang;
+      if (cur && !this.cabangOptions.some((o) => o.id === cur)) {
+        const ho =
+          this.cabangOptions.find((o) => o.id === 'HO') ||
+          this.cabangOptions[0] ||
+          null;
+        this.draftCabang = ho;
+        this.selectedCabang = ho;
+      }
     },
     // Filter tahun langsung diterapkan saat dipilih (ESS tidak punya tombol Search).
     onTahunChange(opt) {
