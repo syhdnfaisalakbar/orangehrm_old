@@ -340,6 +340,11 @@
                   <span class="orangehrm-divisi-badge">{{ er.divisi }}</span>
                 </td>
                 <td class="orangehrm-change">
+                  <!-- Pengajuan PER BULAN (permintaan Pak 2026-12-10): BOD
+                       menyetujui target/bobot hanya untuk bulan ini. -->
+                  <div v-if="er.periode" class="orangehrm-change-periode">
+                    Bulan: {{ fmtPeriode(er.periode) }}
+                  </div>
                   <div>Target: {{ er.target_old }} → {{ er.target }}</div>
                   <div>Bobot: {{ er.bobot_old }}% → {{ er.bobot }}%</div>
                   <div>Schedule: {{ er.schedule_old }} → {{ er.schedule }}</div>
@@ -868,6 +873,27 @@ export default {
       if (action === 'rejected') return '--rejected';
       return '';
     },
+    // 'YYYY-MM' -> 'Oktober 2026' (kolom Bulan pada tab Edit Indikator).
+    fmtPeriode(periode) {
+      const s = String(periode || '');
+      const m = /^(\d{4})-(\d{2})$/.exec(s);
+      if (!m) return s;
+      const nama = [
+        'Januari',
+        'Februari',
+        'Maret',
+        'April',
+        'Mei',
+        'Juni',
+        'Juli',
+        'Agustus',
+        'September',
+        'Oktober',
+        'November',
+        'Desember',
+      ];
+      return `${nama[Number(m[2]) - 1]} ${m[1]}`;
+    },
     fmtDateTime(dt) {
       if (!dt) return '';
       const d = new Date(dt);
@@ -965,11 +991,18 @@ export default {
     async decideEdit(er, decision) {
       const isApprove = decision === 'approve';
       const changeTxt = `Target ${er.target_old}→${er.target}, Bobot ${er.bobot_old}%→${er.bobot}%, Schedule ${er.schedule_old}→${er.schedule}`;
+      // Pengajuan per bulan: sebutkan bulannya supaya BOD tahu yang disetujui
+      // hanya bulan itu (permintaan Pak 2026-12-10).
+      const bulanTxt = er.periode
+        ? `Bulan ${this.fmtPeriode(
+            er.periode,
+          )} — perubahan hanya berlaku di bulan tersebut. `
+        : '';
       const conf = await Swal.fire({
         title: isApprove
           ? 'Approve Perubahan Definisi?'
           : 'Reject Perubahan Definisi',
-        text: isApprove ? `${er.indikator} — ${changeTxt}` : '',
+        text: isApprove ? `${bulanTxt}${er.indikator} — ${changeTxt}` : '',
         input: isApprove ? undefined : 'text',
         inputLabel: isApprove ? undefined : 'Alasan penolakan',
         inputPlaceholder: isApprove ? undefined : 'Isi alasan penolakan...',
@@ -1101,6 +1134,11 @@ export default {
   color: #303030;
   font-size: 12px;
   line-height: 1.55;
+}
+// Bulan pengajuan (pengajuan target/bobot per bulan)
+.orangehrm-change-periode {
+  font-weight: 700;
+  color: #1d4ed8;
 }
 .orangehrm-edit-actions {
   display: flex;

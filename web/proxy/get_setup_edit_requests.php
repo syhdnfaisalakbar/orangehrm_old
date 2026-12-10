@@ -92,6 +92,8 @@ try {
             'id'               => (int)$r['id'],
             'setup_id'         => (int)$r['setup_id'],
             'divisi'           => $r['divisi'],
+            'periode'          => isset($r['periode']) ? $r['periode'] : null,
+            'cabang'           => isset($r['cabang']) ? $r['cabang'] : null,
             'indikator'        => $r['indikator'],
             'target_old'       => (float)$r['target_old'],
             'bobot_old'        => (int)$r['bobot_old'],

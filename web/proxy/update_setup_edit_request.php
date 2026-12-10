@@ -2,6 +2,7 @@
 require_once __DIR__ . '/_config.php';
 require_once __DIR__ . '/_kpi_scope.php';
 require_once __DIR__ . '/_kpi_lock_helper.php';
+require_once __DIR__ . '/_kpi_periode_helper.php';
 /**
  * update_setup_edit_request.php
  *
@@ -63,7 +64,8 @@ try {
         echo json_encode(['status'=>'error','message'=>'Hanya admin yang dapat memutuskan pengajuan edit.']); exit;
     }
 
-    $sqlUpd = "SELECT id, setup_id, request_status FROM ohrm_kpi_setup_edit_request WHERE id = :id";
+    $sqlUpd = "SELECT id, setup_id, request_status, periode, divisi, cabang
+                 FROM ohrm_kpi_setup_edit_request WHERE id = :id";
     $stGet  = $pdo->prepare($sqlUpd);
     $stUpdReq = $pdo->prepare(
         "UPDATE ohrm_kpi_setup_edit_request
@@ -91,25 +93,60 @@ try {
             $stVal->execute([':id' => $rid]);
             $v = $stVal->fetch(PDO::FETCH_ASSOC);
             if (!$v) continue;
-            // Kunci bulan yang sudah lewat dengan nilai LAMA sebelum definisi diubah.
-            $stOld->execute([':id' => (int)$req['setup_id']]);
-            $old = $stOld->fetch(PDO::FETCH_ASSOC) ?: null;
-            if ($old) {
-                kpiLockIfChanged(
+            $periodeReq = isset($req['periode']) ? trim((string)$req['periode']) : '';
+
+            if ($periodeReq !== '') {
+                // Pengajuan PER BULAN (permintaan Pak 2026-12-10): target/bobot
+                // hanya berlaku di bulan itu (snapshot), bulan lain tidak berubah.
+                $cabangReq = $req['cabang'] === null ? '' : (string)$req['cabang'];
+                $stInd = $pdo->prepare('SELECT indikator FROM ohrm_kpi_setup WHERE id = :id');
+                $stInd->execute([':id' => (int)$req['setup_id']]);
+                $indikator = (string)$stInd->fetchColumn();
+                $total = kpiPeriodeTotalBobot(
                     $pdo,
-                    (int)$req['setup_id'],
-                    $old['bobot'],
-                    $old['target'],
-                    $v['bobot'],
-                    $v['target']
+                    (string)$req['divisi'],
+                    $cabangReq,
+                    $periodeReq,
+                    $indikator,
+                    (float)$v['bobot']
                 );
+                if ($total > 100.01) {
+                    throw new Exception(
+                        'Total bobot ' . $req['divisi'] . ' / ' . ($cabangReq === '' ? 'HO' : $cabangReq)
+                        . ' pada ' . $periodeReq . ' menjadi ' . $total . '% (maksimal 100%).'
+                    );
+                }
+                kpiPeriodeApply($pdo, (int)$req['setup_id'], $periodeReq, (float)$v['target'], (float)$v['bobot']);
+                // Schedule adalah sifat indikator (bukan per bulan): ikut disimpan
+                // kalau pengaju mengubahnya.
+                $stSched = $pdo->prepare('SELECT schedule FROM ohrm_kpi_setup WHERE id = :id');
+                $stSched->execute([':id' => (int)$req['setup_id']]);
+                if ((string)$stSched->fetchColumn() !== (string)$v['schedule']) {
+                    $pdo->prepare('UPDATE ohrm_kpi_setup SET schedule = :sch, updated_at = NOW() WHERE id = :id')
+                        ->execute([':sch' => $v['schedule'], ':id' => (int)$req['setup_id']]);
+                }
+            } else {
+                // Pengajuan LAMA (tanpa periode): berlaku untuk semua bulan ke
+                // depan, bulan yang sudah lewat dikunci dengan nilai lama.
+                $stOld->execute([':id' => (int)$req['setup_id']]);
+                $old = $stOld->fetch(PDO::FETCH_ASSOC) ?: null;
+                if ($old) {
+                    kpiLockIfChanged(
+                        $pdo,
+                        (int)$req['setup_id'],
+                        $old['bobot'],
+                        $old['target'],
+                        $v['bobot'],
+                        $v['target']
+                    );
+                }
+                $stUpdSetup->execute([
+                    ':target'   => $v['target'],
+                    ':bobot'    => (int)$v['bobot'],
+                    ':schedule' => $v['schedule'],
+                    ':id'       => (int)$req['setup_id'],
+                ]);
             }
-            $stUpdSetup->execute([
-                ':target'   => $v['target'],
-                ':bobot'    => (int)$v['bobot'],
-                ':schedule' => $v['schedule'],
-                ':id'       => (int)$req['setup_id'],
-            ]);
             $stUpdReq->execute([':st' => 'Disetujui', ':by' => $emp, ':rr' => null, ':id' => $rid]);
         } else {
             $stUpdReq->execute([':st' => 'Ditolak', ':by' => $emp, ':rr' => $reason, ':id' => $rid]);

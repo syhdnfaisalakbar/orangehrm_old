@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/_config.php';
+require_once __DIR__ . '/_kpi_periode_helper.php';
 /**
  * save_setup_edit_request.php
  *
@@ -35,6 +36,8 @@ $setupId  = isset($d['setup_id']) ? (int)$d['setup_id'] : 0;
 $target   = isset($d['target']) && $d['target'] !== '' ? (float)$d['target'] : null;
 $bobot    = isset($d['bobot'])  && $d['bobot']  !== '' ? (float)$d['bobot']  : null;
 $schedule = trim((string)($d['schedule'] ?? 'Monthly'));
+$periode  = trim((string)($d['periode'] ?? ''));
+$cabangIn = isset($d['cabang']) ? trim((string)$d['cabang']) : '';
 
 if ($setupId <= 0) {
     echo json_encode(['status'=>'error','message'=>'Indikator tidak valid.']); exit;
@@ -45,6 +48,12 @@ if ($target === null || $target <= 0) {
 if ($bobot === null || $bobot < 0 || $bobot > 100) {
     echo json_encode(['status'=>'error','message'=>'Bobot wajib diisi (0–100).']); exit;
 }
+// Pengajuan PER BULAN (permintaan Pak 2026-12-10): bulan wajib dipilih dan
+// harus termasuk jadwal indikator.
+if (!preg_match('/^(\d{4})-(\d{2})$/', $periode, $mPer)) {
+    echo json_encode(['status'=>'error','message'=>'Year dan Bulan wajib dipilih.']); exit;
+}
+$bulanPer = (int)$mPer[2];
 
 try {
     // Role + scope divisi (multi-divisi: empat user boleh punya beberapa divisi)
@@ -62,7 +71,7 @@ try {
     }
 
     // Setup target harus ada & aktif
-    $st = $pdo->prepare("SELECT id, divisi, aktif, indikator FROM ohrm_kpi_setup WHERE id = :id");
+    $st = $pdo->prepare("SELECT id, divisi, cabang, aktif, indikator, schedule, tahun FROM ohrm_kpi_setup WHERE id = :id");
     $st->execute([':id' => $setupId]);
     $setup = $st->fetch(PDO::FETCH_ASSOC);
     if (!$setup || (int)$setup['aktif'] !== 1) {
@@ -72,22 +81,68 @@ try {
         echo json_encode(['status'=>'error','message'=>'Anda tidak berhak mengedit indikator untuk divisi: '.$setup['divisi']]); exit;
     }
 
-    // Pencegahan duplikat: 1 setup hanya boleh 1 request 'Menunggu'
-    $st = $pdo->prepare("SELECT id FROM ohrm_kpi_setup_edit_request WHERE setup_id = :sid AND request_status = 'Menunggu' LIMIT 1");
-    $st->execute([':sid' => $setupId]);
+    // Bulan harus termasuk jadwal indikator (Bulanan 12, Triwulan 3/6/9/12,
+    // Semester 6/12, Annual Desember).
+    $sched = strtolower(trim((string)($setup['schedule'] ?? 'bulanan')));
+    if (strpos($sched, 'semester') !== false) {
+        $bulanBoleh = [6, 12];
+    } elseif (strpos($sched, 'triwulan') !== false || strpos($sched, 'quarter') !== false) {
+        $bulanBoleh = [3, 6, 9, 12];
+    } elseif (strpos($sched, 'annual') !== false || strpos($sched, 'yearly') !== false) {
+        $bulanBoleh = [12];
+    } else {
+        $bulanBoleh = range(1, 12);
+    }
+    if (!in_array($bulanPer, $bulanBoleh, true)) {
+        echo json_encode(['status'=>'error','message'=>'Bulan yang dipilih di luar jadwal indikator ('.($setup['schedule'] ?? '-').').']); exit;
+    }
+    if ((int)$mPer[1] !== (int)($setup['tahun'] ?? $mPer[1]) && !empty($setup['tahun'])) {
+        echo json_encode(['status'=>'error','message'=>'Indikator ini hanya berlaku untuk tahun '.(int)$setup['tahun'].'.']); exit;
+    }
+
+    // Total bobot bulan itu (divisi + cabang) tidak boleh melebihi 100%.
+    $cabangSetup = $setup['cabang'] === null ? '' : (string)$setup['cabang'];
+    $totalBobot = kpiPeriodeTotalBobot(
+        $pdo,
+        (string)$setup['divisi'],
+        $cabangSetup,
+        $periode,
+        (string)$setup['indikator'],
+        (float)$bobot
+    );
+    if ($totalBobot > 100.01) {
+        echo json_encode([
+            'status'  => 'error',
+            'message' => 'Total bobot ' . $setup['divisi'] . ' / ' . ($cabangSetup === '' ? 'HO' : $cabangSetup)
+                       . ' pada bulan itu menjadi ' . $totalBobot . '% (maksimal 100%).',
+        ]);
+        exit;
+    }
+
+    // Pencegahan duplikat: 1 indikator + 1 bulan hanya boleh 1 request 'Menunggu'
+    // (pengajuan lama tanpa periode juga dianggap menahan bulan apa pun).
+    $st = $pdo->prepare(
+        "SELECT id FROM ohrm_kpi_setup_edit_request
+          WHERE setup_id = :sid AND request_status = 'Menunggu'
+            AND (periode = :per OR periode IS NULL)
+          LIMIT 1"
+    );
+    $st->execute([':sid' => $setupId, ':per' => $periode]);
     if ($st->fetchColumn()) {
-        echo json_encode(['status'=>'error','message'=>'Terdapat pengajuan edit yang masih menunggu untuk indikator ini.']); exit;
+        echo json_encode(['status'=>'error','message'=>'Sudah ada pengajuan edit yang menunggu persetujuan untuk indikator ini pada bulan tersebut.']); exit;
     }
 
     $ins = $pdo->prepare(
         "INSERT INTO ohrm_kpi_setup_edit_request
-            (setup_id, divisi, target, bobot, schedule, request_status, requested_by, requested_at)
+            (setup_id, divisi, periode, cabang, target, bobot, schedule, request_status, requested_by, requested_at)
          VALUES
-            (:sid, :div, :target, :bobot, :schedule, 'Menunggu', :by, NOW())"
+            (:sid, :div, :per, :cab, :target, :bobot, :schedule, 'Menunggu', :by, NOW())"
     );
     $ins->execute([
         ':sid'      => $setupId,
         ':div'      => $setup['divisi'],
+        ':per'      => $periode,
+        ':cab'      => $cabangSetup === '' ? null : $cabangSetup,
         ':target'   => $target,
         ':bobot'    => (int)$bobot,
         ':schedule' => $schedule,
@@ -104,7 +159,7 @@ try {
     $payload = json_encode([
         'status'  => 'success',
         'message' => 'Pengajuan edit diajukan dan menunggu persetujuan.',
-        'data'    => ['request_id' => $rid, 'setup_id' => $setupId],
+        'data'    => ['request_id' => $rid, 'setup_id' => $setupId, 'periode' => $periode],
     ]);
     header('Content-Length: ' . strlen($payload));
     header('Connection: keep-alive');

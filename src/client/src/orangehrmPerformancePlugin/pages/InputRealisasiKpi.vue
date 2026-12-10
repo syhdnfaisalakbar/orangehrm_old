@@ -373,8 +373,9 @@
           </oxd-form-row>
           <!-- Pemilihan bulan (permintaan Pak 2026-12-10): Target/Bobot yang
                diubah hanya berlaku untuk bulan ini, bulan lain tidak berubah.
-               Hanya admin; ESS tetap lewat pengajuan approval seperti biasa. -->
-          <oxd-form-row v-if="isAdmin">
+               Sejak 2026-12-10 ESS juga memilih bulan; hasilnya diajukan ke
+               Approval (BOD) dan baru berlaku di bulan itu setelah disetujui. -->
+          <oxd-form-row>
             <oxd-grid :cols="2" class="orangehrm-full-width-grid">
               <oxd-grid-item>
                 <oxd-input-field
@@ -402,8 +403,14 @@
               </oxd-grid-item>
             </oxd-grid>
             <oxd-text tag="p" class="orangehrm-field-hint">
-              Target/Bobot yang diubah hanya berlaku untuk bulan yang dipilih.
-              Bulan lain tetap memakai nilai sebelumnya.
+              <template v-if="isAdmin">
+                Target/Bobot yang diubah hanya berlaku untuk bulan yang dipilih.
+                Bulan lain tetap memakai nilai sebelumnya.
+              </template>
+              <template v-else>
+                Perubahan diajukan ke Approval (BOD) dan hanya berlaku untuk
+                bulan yang dipilih setelah disetujui. Bulan lain tidak berubah.
+              </template>
             </oxd-text>
           </oxd-form-row>
           <oxd-form-row>
@@ -3823,6 +3830,16 @@ export default {
         });
         return;
       }
+      // Bulan (Year + Bulan) wajib dipilih: target/bobot berlaku per bulan.
+      const periode = this.editPeriode;
+      if (!periode) {
+        this.$toast.error('Year dan Bulan wajib dipilih.');
+        return;
+      }
+      const bulanTeks =
+        MONTH_NAMES[Number(periode.slice(5, 7)) - 1] +
+        ' ' +
+        periode.slice(0, 4);
       try {
         if (this.isAdmin) {
           // Admin (permintaan Pak 2026-12-10): Target & Bobot disimpan PER BULAN
@@ -3830,11 +3847,6 @@ export default {
           // lain TIDAK berubah. Schedule & Rumus tetap di level indikator
           // (save_setup_kpi.php) dan dikirim dengan target/bobot LAMA supaya
           // definisi global tidak ikut bergeser.
-          const periode = this.editPeriode;
-          if (!periode) {
-            this.$toast.error('Year dan Bulan wajib dipilih.');
-            return;
-          }
           const schedChanged = String(o.schedule ?? '') !== schedNew;
           const targetChanged =
             String(o.target ?? '') !== String(f.target ?? '');
@@ -3942,7 +3954,13 @@ export default {
             {
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify(body),
+              body: JSON.stringify({
+                ...body,
+                // Pengajuan PER BULAN (permintaan Pak 2026-12-10): BOD
+                // menyetujui target/bobot untuk bulan ini saja.
+                periode: periode,
+                cabang: f.cabangRaw || '',
+              }),
             },
           );
           const json = await res.json();
@@ -3954,8 +3972,8 @@ export default {
                 ? 'Rumus diperbarui, target/bobot masuk Approval'
                 : 'Masuk Approval',
               text: rumusApplied
-                ? 'Rumus Perhitungan KPI Ach sudah langsung tersimpan. Perubahan target/bobot diajukan ke Approval KPI (tab Edit Indikator) dan baru berlaku setelah disetujui.'
-                : 'Perubahan target/bobot sudah diajukan ke Approval KPI (Performance > Approval KPI, tab Edit Indikator). Target, bobot, dan total baru berubah setelah disetujui. Bulan sebelum bulan berjalan tetap memakai target/bobot lama.',
+                ? `Rumus Perhitungan KPI Ach sudah langsung tersimpan. Perubahan target/bobot untuk ${bulanTeks} diajukan ke Approval KPI (menu Approval, tab Edit Indikator) dan baru berlaku setelah disetujui BOD.`
+                : `Perubahan target/bobot untuk ${bulanTeks} sudah diajukan ke Approval KPI (menu Approval, tab Edit Indikator). Angka bulan itu baru berubah setelah disetujui BOD; bulan lain tetap memakai nilai sebelumnya.`,
               confirmButtonText: 'OK',
             });
             await this.fetchData();
