@@ -13,7 +13,7 @@
       <div class="orangehrm-dp-filter">
         <oxd-form @submit-valid="onSearch" @reset="onReset">
           <oxd-form-row>
-            <oxd-grid :cols="2" class="orangehrm-full-width-grid">
+            <oxd-grid :cols="3" class="orangehrm-full-width-grid">
               <oxd-grid-item>
                 <oxd-input-field
                   v-model="draftDivisi"
@@ -21,6 +21,18 @@
                   :label="'Divisi'"
                   :options="divisionOptions"
                   :disabled="!isAdmin"
+                />
+              </oxd-grid-item>
+              <!-- Filter Cabang (permintaan Pak, 2026-12-09): default HO.
+                   Nilai cabang di DB kosong ('') = HO. -->
+              <oxd-grid-item>
+                <oxd-input-field
+                  v-model="draftCabang"
+                  type="select"
+                  :label="'Cabang'"
+                  :options="cabangOptions"
+                  :clearable="false"
+                  @update:model-value="onCabangChange"
                 />
               </oxd-grid-item>
               <!-- Filter Tahun (permintaan Pak, 2026-11-13): berlaku untuk ADMIN
@@ -258,7 +270,9 @@
       >
         <div class="orangehrm-modal-header">
           <oxd-text type="card-title">
-            Detail Indikator — {{ detailDivisi }} ({{ periodeLabel }})
+            Detail Indikator — {{ detailDivisi }} · {{ cabangLabel }} ({{
+              periodeLabel
+            }})
           </oxd-text>
         </div>
         <oxd-divider />
@@ -393,6 +407,9 @@ export default {
       divisions: [],
       selectedDivisi: null,
       draftDivisi: null,
+      // Filter cabang: default HO. Nilai DB kosong ('') = HO.
+      selectedCabang: null,
+      draftCabang: null,
       // Filter tahun: draftTahun = objek opsi utk <select>, selectedTahun = angka tahun.
       selectedTahun: null,
       draftTahun: null,
@@ -501,6 +518,27 @@ export default {
         .sort((a, b) => b - a)
         .map((y) => ({id: y, label: String(y)}));
     },
+    // Daftar cabang untuk filter. 'HO' selalu ada (nilai DB kosong = HO),
+    // HO di urutan pertama supaya jadi default; "Semua Cabang" paling bawah.
+    cabangOptions() {
+      const set = new Set(['HO']);
+      this.rows.forEach((r) => set.add(this.cabangNorm(r.cabang)));
+      const list = Array.from(set)
+        .sort((a, b) => {
+          if (a === 'HO') return -1;
+          if (b === 'HO') return 1;
+          return a.localeCompare(b);
+        })
+        .map((c) => ({id: c, label: c}));
+      return list;
+    },
+    // Label filter cabang (dipakai header PDF & judul detail).
+    cabangLabel() {
+      const c = this.selectedCabang;
+      const id = c?.id ?? c;
+      if (!id) return 'HO';
+      return id;
+    },
     // Baris setelah disaring tahun terpilih (null = semua tahun).
     rowsTahun() {
       if (!this.selectedTahun) return this.rows;
@@ -514,8 +552,13 @@ export default {
       const d = this.selectedDivisi;
       if (!d) return [];
       const id = d.id ?? d; // oxd select: v-model = object opsi {id,label}
-      if (id === 'all') return this.rowsTahun;
-      return this.rowsTahun.filter((r) => r.divisi === id);
+      const cid = this.selectedCabang?.id ?? this.selectedCabang;
+      let base = this.rowsTahun;
+      if (cid && cid !== 'all') {
+        base = base.filter((r) => this.cabangNorm(r.cabang) === cid);
+      }
+      if (id === 'all') return base;
+      return base.filter((r) => r.divisi === id);
     },
     // ==== KPI Ach (permintaan Pak 2026-12-05) ====
     // Sumber tunggal tabel, gauge, dan grafik: KPI Ach per indikator.
@@ -725,6 +768,12 @@ export default {
     divisiName(code) {
       return divisiNameOf(code);
     },
+    // Normalisasi nilai cabang: kosong/NULL di DB = HO.
+    cabangNorm(v) {
+      if (v === null || v === undefined) return 'HO';
+      const s = String(v).trim();
+      return s === '' ? 'HO' : s;
+    },
     // Susun busur dome kiri(180°)→atas(90°)→kanan(0°) sbg polyline (dialamatkan
     // hanya dari computed gauge — dipanggil dengan argumen eksplisit).
     buildArc(value, r) {
@@ -761,7 +810,7 @@ export default {
         const bytes = buildGroupedTablePdf({
           title: 'Dashboard Divisi - Laporan KPI',
           info: [
-            `Divisi: ${this.divisiLabel}    Periode: ${this.periodeLabel}`,
+            `Divisi: ${this.divisiLabel}    Cabang: ${this.cabangLabel}    Periode: ${this.periodeLabel}`,
             `Dicetak: ${this.exportDateLabel}`,
           ],
           columns: [
@@ -1014,6 +1063,14 @@ export default {
             this.draftDivisi = target;
             this.selectedDivisi = target;
           }
+          // Default cabang: HO (nilai DB kosong = HO).
+          if (this.cabangOptions.length) {
+            const targetCab =
+              this.cabangOptions.find((o) => o.id === 'HO') ||
+              this.cabangOptions[0];
+            this.draftCabang = targetCab;
+            this.selectedCabang = targetCab;
+          }
         } else {
           this.rows = [];
         }
@@ -1043,6 +1100,11 @@ export default {
       this.draftTahun = opt || null;
       this.selectedTahun = opt ? opt.id ?? opt : null;
     },
+    // Filter cabang langsung diterapkan saat dipilih (tanpa tombol Search).
+    onCabangChange(opt) {
+      this.draftCabang = opt || null;
+      this.selectedCabang = opt || null;
+    },
     onReset() {
       const semua = this.divisionOptions[0] || {
         id: 'all',
@@ -1050,6 +1112,13 @@ export default {
       };
       this.draftDivisi = semua;
       this.selectedDivisi = semua;
+      // Reset cabang kembali ke HO.
+      const cab =
+        this.cabangOptions.find((o) => o.id === 'HO') ||
+        this.cabangOptions[0] ||
+        null;
+      this.draftCabang = cab;
+      this.selectedCabang = cab;
       // Reset juga mengembalikan tahun ke default (tahun berjalan / terbaru).
       if (this.tahunOptions.length) {
         const now = new Date().getFullYear();
