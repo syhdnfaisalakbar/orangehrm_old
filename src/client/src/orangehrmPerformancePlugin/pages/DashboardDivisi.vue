@@ -538,6 +538,9 @@ export default {
         if (!items.has(kunci)) {
           items.set(kunci, {
             indikator: r.indikator,
+            // Cabang dipakai untuk merata-ratakan KPI Ach antar cabang
+            // (divisi Sales punya banyak cabang) — jangan dijumlahkan.
+            cabang: r.cabang || '',
             schedule: r.schedule,
             months: new Map(),
           });
@@ -555,18 +558,35 @@ export default {
       }
       return perDivisi;
     },
-    // Sel bulan baris KPI Ach per divisi: JUMLAH KPI Ach semua indikator bulan itu
-    // (maks = total bobot divisi). Dipakai grafik batang & baris KPI Ach tabel.
+    // Sel bulan baris KPI Ach per divisi: JUMLAH KPI Ach indikator bulan itu
+    // DALAM SATU CABANG, lalu DIRATA-RATA antar cabang yang punya nilai.
+    // (Permintaan Pak 2026-12-11: divisi Sales punya banyak cabang; kalau
+    // dijumlahkan, angkanya >100% dan tidak nyambung dengan tabel/gauge.)
     divisiMonthScores() {
       const hasil = new Map();
       this.divisiAchMap.forEach((items, divisi) => {
-        const perBulan = new Map();
+        // 1) jumlah per cabang per bulan
+        const perCabang = new Map();
         items.forEach((it) => {
+          const cab = String(it.cabang || 'HO');
+          if (!perCabang.has(cab)) perCabang.set(cab, new Map());
+          const sums = perCabang.get(cab);
           it.months.forEach((v, ym) => {
             if (v === null || v === undefined) return;
-            perBulan.set(ym, (perBulan.get(ym) || 0) + v);
+            sums.set(ym, (sums.get(ym) || 0) + v);
           });
         });
+        // 2) rata-ratakan antar cabang
+        const total = new Map();
+        const count = new Map();
+        perCabang.forEach((sums) => {
+          sums.forEach((v, ym) => {
+            total.set(ym, (total.get(ym) || 0) + v);
+            count.set(ym, (count.get(ym) || 0) + 1);
+          });
+        });
+        const perBulan = new Map();
+        total.forEach((v, ym) => perBulan.set(ym, v / (count.get(ym) || 1)));
         hasil.set(divisi, perBulan);
       });
       return hasil;
@@ -912,9 +932,11 @@ export default {
         r.rumus,
       );
     },
-    // Kolom AVG KPI Ach per divisi: jumlah AVG KPI Ach tiap indikator
-    // (Σ KPI Ach bulan jadwal ÷ jumlah bulan jadwal). Bila data mencakup beberapa
-    // tahun, dihitung per tahun lalu dirata-rata antar tahun.
+    // Kolom AVG KPI Ach per divisi: Σ (KPI Ach bulan jadwal ÷ jumlah bulan
+    // jadwal) untuk indikator DALAM SATU CABANG, lalu DIRATA-RATA antar cabang.
+    // Divisi Sales punya ~28 cabang — kalau dijumlahkan lintas cabang, angkanya
+    // bisa ribuan persen (permintaan Pak 2026-12-11). Bila data mencakup
+    // beberapa tahun, dihitung per tahun lalu dirata-rata antar tahun.
     divisiAchColumn(divisi) {
       const items = this.divisiAchMap.get(divisi);
       if (!items) return null;
@@ -925,27 +947,41 @@ export default {
         });
       });
       if (!years.size) return null;
+      // Kelompokkan item per cabang sekali saja.
+      const perCabang = new Map();
+      items.forEach((it) => {
+        const cab = String(it.cabang || 'HO');
+        if (!perCabang.has(cab)) perCabang.set(cab, []);
+        perCabang.get(cab).push(it);
+      });
       const perTahun = [];
       Array.from(years)
         .sort()
         .forEach((y) => {
-          let sum = 0;
-          let filled = false;
-          items.forEach((it) => {
-            const sched = this.scheduleMonthsOf(it.schedule);
-            let s = 0;
-            let f = false;
-            sched.forEach((m) => {
-              const v = it.months.get(`${y}-${String(m).padStart(2, '0')}`);
-              if (v === null || v === undefined) return;
-              s += v;
-              f = true;
+          let total = 0;
+          let jumlahCabang = 0;
+          perCabang.forEach((arr) => {
+            let sum = 0;
+            let filled = false;
+            arr.forEach((it) => {
+              const sched = this.scheduleMonthsOf(it.schedule);
+              let s = 0;
+              let f = false;
+              sched.forEach((m) => {
+                const v = it.months.get(`${y}-${String(m).padStart(2, '0')}`);
+                if (v === null || v === undefined) return;
+                s += v;
+                f = true;
+              });
+              if (!f) return;
+              sum += s / sched.length;
+              filled = true;
             });
-            if (!f) return;
-            sum += s / sched.length;
-            filled = true;
+            if (!filled) return;
+            total += sum;
+            jumlahCabang += 1;
           });
-          if (filled) perTahun.push(sum);
+          if (jumlahCabang) perTahun.push(total / jumlahCabang);
         });
       if (!perTahun.length) return null;
       return perTahun.reduce((a, b) => a + b, 0) / perTahun.length;
