@@ -563,31 +563,37 @@ export default {
       });
       return Array.from(set).sort();
     },
-    // Gauge = angka kolom AVG KPI Ach (baris KPI Ach) pada tabel (permintaan Pak
-    // 2026-12-05). Per divisi: divAchAvg() = jumlah AVG KPI Ach tiap indikator,
-    // persis kolom AVG KPI Ach. Bila beberapa divisi terpilih, dirata-rata antar
-    // divisi (tiap divisi berbobot sama). Filter Bulan menyempitkan ke satu bulan
-    // (divAchMonth = isi sel bulan baris KPI Ach).
-    ytdValue() {
+    // Gauge = angka kolom AVG KPI Ach baris KPI Ach (permintaan Pak 2026-12-05,
+    // disamakan dengan tabel sejak 2026-12-11). Per divisi diambil dari
+    // groupAvgValue() (= kolom AVG KPI Ach), atau groupMonth() kalau filter
+    // Bulan dipilih (= isi sel bulan baris KPI Ach). Bila beberapa divisi
+    // terpilih, dirata-rata antar divisi (tiap divisi berbobot sama).
+    // Blok tahun yang sedang dipakai gauge/grafik — diambil dari yearBlocks
+    // (sumber yang SAMA dengan tabel) supaya angkanya identik
+    // (permintaan Pak 2026-12-11).
+    chartBlock() {
       const tahun = this.chartTahun;
       if (tahun === null) return null;
-      const kab = this.selectedCabang?.id ?? this.selectedCabang ?? 'all';
-      const rows = this.divisiRows.filter((r) => {
-        const m = String(r.periode || '').match(/^(\d{4})-(\d{2})$/);
-        if (!m || parseInt(m[1], 10) !== tahun) return false;
-        if (kab !== 'all' && (r.cabang || 'HO') !== String(kab)) return false;
-        return true;
-      });
-      if (!rows.length) return null;
-      const map = this.achGroupMap(rows);
+      return (
+        this.yearBlocks.find((b) => String(b.year) === String(tahun)) || null
+      );
+    },
+    ytdValue() {
+      const blk = this.chartBlock;
+      if (!blk) return null;
       const bln = this.activeBulan;
       const nilaiDivisi = [];
-      map.forEach((g) => {
-        const v =
-          bln === 'all'
-            ? this.divAchAvg(g, [String(tahun)])
-            : this.divAchMonth(g, `${tahun}-${String(bln).padStart(2, '0')}`);
-        if (v === null) return;
+      blk.groups.forEach((g) => {
+        let v = null;
+        if (bln === 'all') {
+          // = kolom AVG KPI Ach baris KPI Ach (rata-rata per cabang).
+          v = this.groupAvgValue(g);
+        } else {
+          // = isi sel bulan baris KPI Ach.
+          const teks = this.groupMonth(g, bln);
+          v = teks === '—' ? null : Number(String(teks).replace('%', ''));
+        }
+        if (v === null || Number.isNaN(v)) return;
         nilaiDivisi.push(v);
       });
       if (!nilaiDivisi.length) return null;
@@ -945,25 +951,19 @@ export default {
         'Nov',
         'Des',
       ];
-      const tahun = this.chartTahun;
-      if (tahun === null) return [];
-      const kab = this.selectedCabang?.id ?? this.selectedCabang ?? 'all';
-      const rows = this.divisiRows.filter((r) => {
-        const m = String(r.periode || '').match(/^(\d{4})-(\d{2})$/);
-        if (!m || parseInt(m[1], 10) !== tahun) return false;
-        if (kab !== 'all' && (r.cabang || 'HO') !== String(kab)) return false;
-        return true;
-      });
-      if (!rows.length) return [];
-      const map = this.achGroupMap(rows);
+      // Sumber batang = yearBlocks (tabel), bukan achGroupMap, supaya angka
+      // grafik PERSIS sama dengan sel bulan baris KPI Ach di tabel —
+      // termasuk rata-rata per cabang untuk divisi Sales (permintaan Pak
+      // 2026-12-11).
+      const blk = this.chartBlock;
+      if (!blk) return [];
       const bar = (i) => {
-        const ym = `${tahun}-${String(i + 1).padStart(2, '0')}`;
         const values = [];
-        map.forEach((g) => {
-          // Bar = isi sel bulan baris KPI Ach (jumlah KPI Ach tiap indikator),
-          // dirata-rata antar divisi bila lebih dari satu divisi.
-          const v = this.divAchMonth(g, ym);
-          if (v !== null) values.push(v);
+        blk.groups.forEach((g) => {
+          const teks = this.groupMonth(g, i + 1);
+          if (teks === '—') return;
+          const v = Number(String(teks).replace('%', ''));
+          if (!Number.isNaN(v)) values.push(v);
         });
         if (!values.length) {
           return {value: 0, label: BULAN_S[i], color: statusColor(null)};
@@ -1080,7 +1080,9 @@ export default {
       });
       return map;
     },
-    // Σ KPI Ach seluruh indikator divisi pada satu bulan ('YYYY-MM').
+    // LEGACY (tidak dipakai lagi sejak 2026-12-11): penjumlahan lintas cabang.
+    // Gauge & grafik sekarang memakai groupMonth()/groupAvgValue() dari tabel
+    // supaya angkanya identik. Jangan dipakai untuk tampilan baru.
     divAchMonth(g, ym) {
       let sum = 0;
       let filled = false;
@@ -1101,8 +1103,7 @@ export default {
       });
       return filled ? sum : null;
     },
-    // Σ AVG KPI Ach indikator divisi (persis kolom AVG KPI Ach baris TOTAL):
-    // tiap indikator = Σ KPI Ach bulan jadwal ÷ jumlah bulan jadwal.
+    // LEGACY (lihat catatan divAchMonth di atas).
     divAchAvg(g, years) {
       const th = years && years.length ? years : [''];
       let sum = 0;
