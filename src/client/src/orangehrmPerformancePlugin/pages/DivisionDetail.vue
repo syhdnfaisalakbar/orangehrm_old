@@ -304,7 +304,7 @@
                     <td></td>
                     <td></td>
                     <td class="orangehrm-num orangehrm-bold">
-                      {{ g.bobotTotal }}%
+                      {{ groupBobotTotal(g) }}%
                     </td>
                     <td></td>
                     <td></td>
@@ -1206,41 +1206,83 @@ export default {
       }
       return filled ? `${(sum / months.length).toFixed(2)}%` : '—';
     },
+    // Pecah baris grup menjadi bucket per CABANG.
+    // Grup = satu divisi; biasanya hanya punya satu cabang (HO). Divisi `Sales`
+    // punya banyak cabang, dan KPI Ach-nya TIDAK boleh dijumlahkan lintas cabang
+    // (hasilnya >100%, pernah tampil 1018%–2096%) — harus dirata-ratakan
+    // (permintaan Pak 2026-12-11).
+    groupCabangBuckets(g) {
+      const map = new Map();
+      for (const y of g.rows) {
+        const key = String(y.cabang || 'HO');
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(y);
+      }
+      return Array.from(map.values());
+    },
+    // Total bobot baris KPI Ach. Satu cabang seharusnya 100%; kalau grup punya
+    // beberapa cabang (Sales), tampilkan RATA-RATA bobot per cabang.
+    groupBobotTotal(g) {
+      const buckets = this.groupCabangBuckets(g);
+      const total = Number(g.bobotTotal) || 0;
+      if (buckets.length <= 1) return g.bobotTotal;
+      return Math.round((total / buckets.length) * 100) / 100;
+    },
     // Sel bulan baris KPI Ach — SAMA dengan Input Realisasi KPI (commit d79bea6):
     // JUMLAH KPI Ach tiap indikator bulan itu (rumus popup klip / kpiAchCalc,
     // termasuk aturan "Semakin kecil" & aturan khusus). Satuannya poin bobot,
     // jadi maksimum = total bobot divisi. Indikator kosong bulan itu = 0 poin;
     // bulan tanpa nilai sama sekali → '—'.
+    // Rata-rata KPI Ach per cabang: tiap cabang dijumlahkan dulu (maks = bobot
+    // divisi), lalu dirata-ratakan hanya dari cabang yang punya nilai bulan itu.
     groupMonth(g, m) {
-      let sum = 0;
-      let filled = false;
-      for (const y of g.rows) {
-        const k = this.kpiAchOfRow(y, m);
-        if (k === null) continue;
-        sum += k;
-        filled = true;
-      }
-      return filled ? `${sum.toFixed(2)}%` : '—';
-    },
-    groupAvgValue(g) {
-      let sum = 0;
-      let filled = false;
-      for (const y of g.rows) {
-        const months = this.scheduleMonthsOf(y.schedule);
-        let s = 0;
-        let f = false;
-        for (let m = 1; m <= 12; m += 1) {
-          if (!months.includes(m)) continue;
+      const buckets = this.groupCabangBuckets(g);
+      let total = 0;
+      let count = 0;
+      for (const rows of buckets) {
+        let sum = 0;
+        let filled = false;
+        for (const y of rows) {
           const k = this.kpiAchOfRow(y, m);
           if (k === null) continue;
-          s += k;
-          f = true;
+          sum += k;
+          filled = true;
         }
-        if (!f) continue;
-        sum += s / months.length;
-        filled = true;
+        if (!filled) continue;
+        total += sum;
+        count += 1;
       }
-      return filled ? sum : null;
+      return count ? `${(total / count).toFixed(2)}%` : '—';
+    },
+    // AVG KPI Ach baris KPI Ach: rata-rata antar cabang dari total KPI Ach
+    // masing-masing cabang (bukan jumlah seluruh cabang).
+    groupAvgValue(g) {
+      const buckets = this.groupCabangBuckets(g);
+      let total = 0;
+      let count = 0;
+      for (const rows of buckets) {
+        let sum = 0;
+        let filled = false;
+        for (const y of rows) {
+          const months = this.scheduleMonthsOf(y.schedule);
+          let s = 0;
+          let f = false;
+          for (let m = 1; m <= 12; m += 1) {
+            if (!months.includes(m)) continue;
+            const k = this.kpiAchOfRow(y, m);
+            if (k === null) continue;
+            s += k;
+            f = true;
+          }
+          if (!f) continue;
+          sum += s / months.length;
+          filled = true;
+        }
+        if (!filled) continue;
+        total += sum;
+        count += 1;
+      }
+      return count ? total / count : null;
     },
     groupAvg(g) {
       const v = this.groupAvgValue(g);
@@ -1493,7 +1535,8 @@ export default {
         {...blank},
         {...blank},
         {...blank},
-        {v: `${g.bobotTotal}%`, s: XLSX_STYLE.TOTAL_NUM},
+        // Bobot baris KPI Ach: rata-rata per cabang (divisi Sales multi-cabang).
+        {v: `${this.groupBobotTotal(g)}%`, s: XLSX_STYLE.TOTAL_NUM},
         {...blank},
         {...blank},
         ...EXPORT_MONTHS.map((_, i) => ({
