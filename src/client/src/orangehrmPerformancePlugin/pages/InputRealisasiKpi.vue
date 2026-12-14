@@ -202,11 +202,15 @@
                 </oxd-text>
               </oxd-grid-item>
               <oxd-grid-item>
+                <!-- Schedule wajib dipilih (permintaan Pak 2026-12-14): tanda *
+                     + validasi, default kosong seperti field Year. -->
                 <oxd-input-field
                   v-model="addForm.schedule"
                   type="select"
                   :label="'Schedule'"
                   :options="scheduleOptions"
+                  required
+                  :rules="rules.schedule"
                 />
               </oxd-grid-item>
               <oxd-grid-item>
@@ -1361,6 +1365,7 @@ export default {
         division: [required],
         cabang: [required],
         tahun: [required],
+        schedule: [required],
         rumus: [required],
       };
     },
@@ -3428,7 +3433,8 @@ export default {
         indikator: '',
         target: null,
         bobot: null,
-        schedule: this.scheduleOptions[0] || null,
+        // Schedule wajib dipilih manual (permintaan Pak 2026-12-14): default kosong.
+        schedule: null,
         periode: this.addPeriodeOptions[0] || null,
         // Year wajib dipilih manual (keputusan Pak 2026-12-08): default kosong.
         tahun: null,
@@ -3478,6 +3484,13 @@ export default {
         this.$toast.error({
           title: 'Rumus wajib dipilih',
           message: 'Pilih Rumus Perhitungan KPI Ach terlebih dahulu.',
+        });
+        return;
+      }
+      if (!sch) {
+        this.$toast.error({
+          title: 'Schedule wajib dipilih',
+          message: 'Pilih Schedule indikator terlebih dahulu.',
         });
         return;
       }
