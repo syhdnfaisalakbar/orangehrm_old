@@ -187,15 +187,19 @@ try {
         }
     } else {
         // Validasi duplikat (permintaan Pak): indikator dianggap kembar HANYA bila
-        // nama sama di divisi + cabang yang sama DAN periodenya sama persis.
-        // '' (kosong) = "Semua Periode". Nama sama dengan periode BERBEDA tetap
-        // diizinkan karena tiap periode boleh punya daftar indikatornya sendiri.
+        // nama sama di divisi + cabang + tahun yang sama DAN periodenya sama persis.
+        // '' (kosong) = "Semua Periode". Nama sama dengan periode/tahun BERBEDA
+        // tetap diizinkan; nama sama di DIVISI LAIN juga selalu diizinkan
+        // (mis. "Sales" boleh ada di Sales, Showroom, Homestory/RTL, ...).
+        // Sebelum 2026-12-14 `tahun` tidak ikut dicek sehingga indikator tahun
+        // berikutnya ditolak sebagai duplikat tahun ini.
         $dup = $pdo->prepare(
-            "SELECT id FROM ohrm_kpi_setup
+            "SELECT id, tahun FROM ohrm_kpi_setup
              WHERE aktif = 1 AND divisi = :divisi
                AND TRIM(LOWER(indikator)) = TRIM(LOWER(:indikator))
                AND COALESCE(cabang, '') = :cabang
                AND COALESCE(periode, '') = :periode
+               AND COALESCE(tahun, 0) = :tahun
              LIMIT 1"
         );
         $dup->execute([
@@ -203,6 +207,7 @@ try {
             ':indikator' => $indikator,
             ':cabang'    => $cabang,
             ':periode'   => $periode,
+            ':tahun'     => $tahun !== null ? $tahun : 0,
         ]);
         if ($dup->fetchColumn()) {
             // Label periode yang enak dibaca: 2026-05 -> "Mei 2026".
@@ -213,10 +218,12 @@ try {
             if ($periode !== '' && preg_match('/^(\d{4})-(\d{2})$/', $periode, $mm)) {
                 $labelPeriode = 'periode ' . ($bulanId[$mm[2]] ?? $mm[2]) . ' ' . $mm[1];
             }
+            $labelTahun = $tahun !== null ? ' tahun ' . $tahun : ' (semua tahun)';
             echo json_encode([
                 'status'  => 'error',
                 'message' => 'Indikator "' . $indikator . '" untuk ' . $labelPeriode
-                    . ' sudah ada di divisi ini. Silakan pakai nama lain atau ubah lewat tombol Edit.',
+                    . $labelTahun . ' sudah ada di divisi ini. Silakan pakai nama lain, '
+                    . 'pilih Year lain, atau ubah lewat tombol Edit.',
             ]);
             exit;
         }
