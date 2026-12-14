@@ -705,7 +705,6 @@
                               ? ''
                               : y.months[m].realisasi
                           "
-                          placeholder="—"
                           :disabled="cellLocked(y, m)"
                           :title="cellLockHint(y, m)"
                           @input="onAchInput(y, m, $event)"
@@ -727,7 +726,13 @@
                           <i class="oxd-icon bi-link-45deg"></i>
                         </button>
                       </template>
-                      <span v-else class="orangehrm-month-empty">—</span>
+                      <!-- Sel di luar jadwal Schedule: tampil KOSONG (permintaan
+                           Pak 2026-12-14, dulu ada tanda —), penjelasan via tooltip. -->
+                      <span
+                        v-else
+                        class="orangehrm-month-empty"
+                        :title="cellLockHint(y, m)"
+                      ></span>
                     </td>
                     <td class="orangehrm-num orangehrm-bold">
                       <span>{{ yAvgAchDisplay(y) }}</span>
@@ -2384,9 +2389,10 @@ export default {
       }
       return filled ? sum : null;
     },
+    // Bulan tanpa nilai -> KOSONG (permintaan Pak 2026-12-14, dulu '—').
     yGroupMonthDisplay(g, m) {
       const s = this.yGroupMonthScore(g, m);
-      return s === null ? '—' : `${s.toFixed(2)}%`;
+      return s === null ? '' : `${s.toFixed(2)}%`;
     },
     yGroupScoreDisplay(g) {
       const s = this.yGroupScore(g);
