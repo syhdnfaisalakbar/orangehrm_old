@@ -883,11 +883,7 @@ import Swal from 'sweetalert2';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 // Export tombol Export = file .xlsx asli (zero-dep), bukan CSV
 // (permintaan Pak 2026-12-14).
-import {
-  downloadXlsx,
-  XLSX_STYLE,
-  statusStyleForColor,
-} from '../utils/xlsxReport';
+import {downloadXlsx, XLSX_STYLE} from '../utils/xlsxReport';
 import {
   divisiCode as divisiCodeOf,
   divisiName as divisiNameOf,
@@ -961,9 +957,10 @@ const EXPORT_COLUMNS = [
   {title: 'Year', width: 8},
   {title: 'Schedule', width: 12},
   ...MONTH_SHORT.map((m) => ({title: m, width: 9})),
-  {title: 'AVG KPI Ach (%)', width: 10},
+  // Urutan mengikuti tabel di layar: AVG Ach dulu, baru AVG KPI Ach
+  // (permintaan Pak 2026-12-14). Kolom Status tidak diexport.
   {title: 'AVG Ach (%)', width: 10},
-  {title: 'Status', width: 24},
+  {title: 'AVG KPI Ach (%)', width: 10},
 ];
 
 // Daftar divisi korporat ASG — dipakai sebagai pilihan dropdown Divisi di modal Add.
@@ -2760,20 +2757,17 @@ export default {
             angka(this.applied.year),
             teks(this.ySchedule(y) || ''),
             ...monthCells(y).map((v) => (v === '' ? teks('') : angka(v))),
-            angka(
-              skor === null ? '' : Math.round(skor * 100) / 100,
-              XLSX_STYLE.PCT,
-            ),
+            // Urutan = tabel di layar: AVG Ach dulu, lalu AVG KPI Ach.
             angka(
               this.yAvgAch(y) === null
                 ? ''
                 : Math.round(this.yAvgAch(y) * 100) / 100,
               XLSX_STYLE.PCT,
             ),
-            {
-              v: this.yStatusLabel(y),
-              s: statusStyleForColor(statusColor(skor)),
-            },
+            angka(
+              skor === null ? '' : Math.round(skor * 100) / 100,
+              XLSX_STYLE.PCT,
+            ),
           ]);
         }
         const gskor = this.yGroupScore(g);
@@ -2798,16 +2792,15 @@ export default {
             );
           }),
           angka(
-            gskor === null ? '' : Math.round(gskor * 100) / 100,
-            XLSX_STYLE.TOTAL_PCT,
-          ),
-          angka(
             this.yGroupAvgAch(g) === null
               ? ''
               : Math.round(this.yGroupAvgAch(g) * 100) / 100,
             XLSX_STYLE.TOTAL_PCT,
           ),
-          {v: this.yGroupStatus(g), s: statusStyleForColor(statusColor(gskor))},
+          angka(
+            gskor === null ? '' : Math.round(gskor * 100) / 100,
+            XLSX_STYLE.TOTAL_PCT,
+          ),
         ]);
       }
       downloadXlsx({
