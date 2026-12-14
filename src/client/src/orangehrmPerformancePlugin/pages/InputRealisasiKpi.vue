@@ -2087,7 +2087,14 @@ export default {
     // Aktif bila rumus indikator memakai label '(Target/Realisasi) × Bobot (cap
     // bobot)' ATAU (sementara, sebelum datanya diubah) divisi After Sales pada
     // indikator Pengendalian Biaya.
-    isLowerCapped(indikator, rumus, divisi) {
+    isLowerCapped(indikator, rumus, divisi, lower) {
+      // Flag lower_better dari DB (kolom ohrm_kpi_setup.lower_better) adalah
+      // sumber utama (perbaikan 2026-12-12). Setup PER BULAN hasil edit Target/
+      // Bobot (mis. Bad Stock Ratio FNA 2026-10) menyimpan rumus netral
+      // "(Realisasi ÷ Target) × 100%" padahal lower_better = 1 — dulu indikator
+      // itu dihitung "semakin besar" sehingga realisasi -0.29 menghasilkan
+      // KPI Ach -2.17% (harusnya bobot penuh 15%).
+      if (lower === true || lower === 1 || String(lower) === '1') return true;
       if (/semakin kecil|cap bobot/i.test(String(rumus || ''))) return true;
       const div = String(divisi || '').toUpperCase();
       return (
@@ -2098,12 +2105,15 @@ export default {
     kpiAchOfPopup(y, m) {
       const nama = String(y.indikator || '');
       const divisi = String(y.divisi || '').toUpperCase();
-      const rumus = (y.months && y.months[m] && y.months[m].rumus) || y.rumus;
+      const sel = (y.months && y.months[m]) || null;
+      const rumus = (sel && sel.rumus) || y.rumus || (y.ref && y.ref.rumus);
+      // lower diambil dari sel bulan itu (setup per-bulan) atau baris indikator.
+      const lower = sel ? !!sel.lower : !!(y.ref && y.ref.lower);
       const stokOpnameLnd =
         /stock opname/i.test(nama) &&
         (divisi === 'LND' || /logistic/i.test(divisi));
       const piutangOverdue = /pengendalian piutang overdue/i.test(nama);
-      const lowerCapped = this.isLowerCapped(nama, rumus, divisi);
+      const lowerCapped = this.isLowerCapped(nama, rumus, divisi, lower);
       if (!stokOpnameLnd && !piutangOverdue && !lowerCapped) {
         return this.kpiAchOf(y, m);
       }

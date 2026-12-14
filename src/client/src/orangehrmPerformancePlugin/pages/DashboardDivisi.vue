@@ -885,7 +885,9 @@ export default {
     },
     // Rumus "makin kecil makin baik" dengan cap bobot — HARUS sama dengan
     // isLowerCapped() di InputRealisasiKpi.vue & DivisionDetail.vue.
-    isLowerCapped(indikator, rumus, divisi) {
+    isLowerCapped(indikator, rumus, divisi, lower) {
+      // Flag lower_better dari DB menang atas teks rumus (perbaikan 2026-12-12).
+      if (lower === true || lower === 1 || String(lower) === '1') return true;
       if (/semakin kecil|cap bobot/i.test(String(rumus || ''))) return true;
       const div = String(divisi || '').toUpperCase();
       return (
@@ -897,13 +899,13 @@ export default {
     // dan kpiAchOfPopup() (InputRealisasiKpi), termasuk aturan khusus:
     // Pengendalian Piutang Overdue (ach <= 2 → bobot penuh) dan Stock Opname LND
     // (realisasi <= target → bobot penuh).
-    kpiAchCalc(indikator, ach, target, bobot, divisi, rumus) {
+    kpiAchCalc(indikator, ach, target, bobot, divisi, rumus, lower) {
       const t = Number(target);
       const b = Number(bobot);
       if (ach === null || !t || Number.isNaN(b)) return null;
       const nama = String(indikator || '');
       const div = String(divisi || '').toUpperCase();
-      if (this.isLowerCapped(nama, rumus, div)) {
+      if (this.isLowerCapped(nama, rumus, div, lower)) {
         return ach <= t ? b : Math.min(b, (t / ach) * b);
       }
       const stokOpnameLnd =
@@ -930,6 +932,7 @@ export default {
         r.bobot,
         r.divisi,
         r.rumus,
+        !!r.lower,
       );
     },
     // Kolom AVG KPI Ach per divisi: Σ (KPI Ach bulan jadwal ÷ jumlah bulan
