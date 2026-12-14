@@ -1312,9 +1312,19 @@ export default {
       const cell = row.months ? row.months[m] : null;
       const target = Number((cell && cell.target) || row.target) || 0;
       if (ach === null || !target) return null;
-      const lower = cell ? !!cell.lower : !!row.lower;
-      const s = lower ? (target / (ach || 1)) * 100 : (ach / target) * 100;
-      return Math.min(100, s);
+      // Arah "semakin kecil": flag lower_better ATAU teks rumus (setup lama bisa
+      // flag=0 padahal rumusnya "Semakin kecil angkanya Semakin baik").
+      const lower =
+        (cell && cell.lower) ||
+        row.lower ||
+        /semakin kecil|cap bobot/i.test(
+          String((cell && cell.rumus) || row.rumus || ''),
+        );
+      if (lower) {
+        // Realisasi <= 0 sudah lebih baik dari target -> 100% (dulu minus).
+        return ach <= 0 ? 100 : Math.min(100, (target / ach) * 100);
+      }
+      return Math.min(100, (ach / target) * 100);
     },
     // Versi achPctOf untuk item hasil achGroupMap (bulan berkunci 'YYYY-MM'),
     // dipakai chart batang.
@@ -1324,9 +1334,15 @@ export default {
       const ach = this.achOfCell(cell);
       const target = Number((cell && cell.target) || item.target) || 0;
       if (ach === null || !target) return null;
-      const lower = cell ? !!cell.lower : false;
-      const s = lower ? (target / (ach || 1)) * 100 : (ach / target) * 100;
-      return Math.min(100, s);
+      const lower =
+        (cell && cell.lower) ||
+        /semakin kecil|cap bobot/i.test(
+          String((cell && cell.rumus) || item.rumus || ''),
+        );
+      if (lower) {
+        return ach <= 0 ? 100 : Math.min(100, (target / ach) * 100);
+      }
+      return Math.min(100, (ach / target) * 100);
     },
     // Satu divisi, satu bulan: rata-rata achievement indikator yang terisi
     // (sama dengan sel bulan baris TOTAL tabel untuk divisi itu).

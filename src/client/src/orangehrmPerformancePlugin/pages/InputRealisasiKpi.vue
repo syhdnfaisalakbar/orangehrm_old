@@ -2252,8 +2252,18 @@ export default {
         ) || 0;
       const real = Number(c.realisasi) || 0;
       if (!target) return null;
-      const s = c.lower ? (target / (real || 1)) * 100 : (real / target) * 100;
-      return Math.min(100, s);
+      // Arah "semakin kecil lebih baik": flag lower_better ATAU teks rumus
+      // (perbaikan 2026-12-12) — setup lama bisa flag=0 padahal rumusnya
+      // "(Target/Achievement) x Bobot (Semakin kecil angkanya Semakin baik)".
+      const lower =
+        !!c.lower || /semakin kecil|cap bobot/i.test(String(c.rumus || ''));
+      if (lower) {
+        // Realisasi <= 0 sudah lebih baik dari target apa pun -> 100%.
+        // Dulu (target / realisasi) menghasilkan minus raksasa, mis. Bad Stock
+        // Ratio -0.08 -> -2500%.
+        return real <= 0 ? 100 : Math.min(100, (target / real) * 100);
+      }
+      return Math.min(100, (real / target) * 100);
     },
     // Average (aturan Pak, 2026-11-17):
     //   Average = (jumlah KPI Ach pada bulan jadwal) / jumlah bulan jadwal

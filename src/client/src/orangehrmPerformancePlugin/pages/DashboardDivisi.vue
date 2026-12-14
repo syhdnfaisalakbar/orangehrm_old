@@ -848,12 +848,19 @@ export default {
       };
     },
     computeScore(r) {
-      const lower = !!r.lower;
+      // Arah "semakin kecil": flag lower_better ATAU teks rumus (perbaikan
+      // 2026-12-12); realisasi <= 0 dianggap 100% (dulu menghasilkan minus).
+      const lower =
+        !!r.lower || /semakin kecil|cap bobot/i.test(String(r.rumus || ''));
       const target = Number(r.target) || 0;
       const real = Number(r.realisasi);
       if (target <= 0 || real > target * 1000000) return null;
-      const s = lower ? (target / (real || 1)) * 100 : (real / target) * 100;
-      return Math.min(100, Math.round(s * 100) / 100);
+      if (lower) {
+        return real <= 0
+          ? 100
+          : Math.min(100, Math.round((target / real) * 10000) / 100);
+      }
+      return Math.min(100, Math.round((real / target) * 10000) / 100);
     },
     skorClass(s) {
       return `orangehrm-skor ${statusInfo(s).cls}`;
@@ -998,12 +1005,15 @@ export default {
       ) {
         return null;
       }
-      const lower = !!r.lower;
+      const lower =
+        !!r.lower || /semakin kecil|cap bobot/i.test(String(r.rumus || ''));
       const target = Number(r.target) || 0;
       const real = Number(r.realisasi);
       if (target <= 0) return null;
-      const s = lower ? (target / (real || 1)) * 100 : (real / target) * 100;
-      return Math.min(100, s);
+      if (lower) {
+        return real <= 0 ? 100 : Math.min(100, (target / real) * 100);
+      }
+      return Math.min(100, (real / target) * 100);
     },
     formatPeriode(ym) {
       if (!ym) return '—';
