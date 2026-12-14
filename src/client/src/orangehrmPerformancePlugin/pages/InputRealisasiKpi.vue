@@ -881,9 +881,13 @@ import {
 import {OxdDialog} from '@ohrm/oxd';
 import Swal from 'sweetalert2';
 import useDateFormat from '@/core/util/composable/useDateFormat';
-// Export tombol Export = file .xls asli (Excel XML Spreadsheet 2003), bukan CSV
+// Export tombol Export = file .xlsx asli (zero-dep), bukan CSV
 // (permintaan Pak 2026-12-14).
-import {downloadXls, XLS_STYLE} from '../utils/xlsReport';
+import {
+  downloadXlsx,
+  XLSX_STYLE,
+  statusStyleForColor,
+} from '../utils/xlsxReport';
 import {
   divisiCode as divisiCodeOf,
   divisiName as divisiNameOf,
@@ -2712,24 +2716,23 @@ export default {
       const s = this.groupSkor(g);
       return `orangehrm-status ${statusColor(s)}`;
     },
-    // --- Export Excel (.xls asli, zero-dep) -----------------------------
+    // --- Export Excel (.xlsx asli, zero-dep) ----------------------------
     // Diexport = SEMUA grup hasil filter (bukan hanya halaman pagination
     // aktif), bentuknya mirror tabel: baris indikator + baris TOTAL BOBOT.
-    // File .xls (Excel XML Spreadsheet 2003) — angka tetap angka, header
-    // berwarna, baris TOTAL di-bold, freeze pane + AutoFilter aktif
-    // (permintaan Pak 2026-12-14: dulu file-nya CSV).
+    // File .xlsx — angka tetap angka, header berwarna, baris TOTAL di-bold,
+    // freeze pane + AutoFilter aktif (permintaan Pak 2026-12-14: .xlsx).
     exportExcel() {
       const groups = this.yearGroups;
       if (!groups.length) return;
       const teks = (v) => ({
         v: v === null || v === undefined ? '' : String(v),
-        s: XLS_STYLE.CELL,
+        s: XLSX_STYLE.CELL,
       });
       const kepala = (v) => ({
         v: v === null || v === undefined ? '' : v,
-        s: XLS_STYLE.HEADER,
+        s: XLSX_STYLE.HEADER,
       });
-      const angka = (v, s = XLS_STYLE.NUM) => ({
+      const angka = (v, s = XLSX_STYLE.NUM) => ({
         v: v === null || v === undefined || v === '' ? '' : Number(v),
         s,
       });
@@ -2759,19 +2762,22 @@ export default {
             ...monthCells(y).map((v) => (v === '' ? teks('') : angka(v))),
             angka(
               skor === null ? '' : Math.round(skor * 100) / 100,
-              XLS_STYLE.PCT,
+              XLSX_STYLE.PCT,
             ),
             angka(
               this.yAvgAch(y) === null
                 ? ''
                 : Math.round(this.yAvgAch(y) * 100) / 100,
-              XLS_STYLE.PCT,
+              XLSX_STYLE.PCT,
             ),
-            teks(this.yStatusLabel(y)),
+            {
+              v: this.yStatusLabel(y),
+              s: statusStyleForColor(statusColor(skor)),
+            },
           ]);
         }
         const gskor = this.yGroupScore(g);
-        const totalTeks = (v) => ({v, s: XLS_STYLE.TOTAL});
+        const totalTeks = (v) => ({v, s: XLSX_STYLE.TOTAL_LABEL});
         matrix.push([
           totalTeks('TOTAL'),
           totalTeks(this.divisiName(g.divisi)),
@@ -2780,38 +2786,37 @@ export default {
           totalTeks(''),
           angka(
             Math.round(this.yGroupBobot(g) * 100) / 100,
-            XLS_STYLE.TOTAL_NUM,
+            XLSX_STYLE.TOTAL_NUM,
           ),
-          angka(this.applied.year, XLS_STYLE.TOTAL_NUM),
+          angka(this.applied.year, XLSX_STYLE.TOTAL_NUM),
           totalTeks(''),
           ...Array.from({length: 12}, (_, i) => {
             const gv = this.yGroupMonthScore(g, i + 1);
             return angka(
               gv === null ? '' : Math.round(gv * 100) / 100,
-              XLS_STYLE.TOTAL_NUM,
+              XLSX_STYLE.TOTAL_NUM,
             );
           }),
           angka(
             gskor === null ? '' : Math.round(gskor * 100) / 100,
-            XLS_STYLE.TOTAL_PCT,
+            XLSX_STYLE.TOTAL_PCT,
           ),
           angka(
             this.yGroupAvgAch(g) === null
               ? ''
               : Math.round(this.yGroupAvgAch(g) * 100) / 100,
-            XLS_STYLE.TOTAL_PCT,
+            XLSX_STYLE.TOTAL_PCT,
           ),
-          totalTeks(this.yGroupStatus(g)),
+          {v: this.yGroupStatus(g), s: statusStyleForColor(statusColor(gskor))},
         ]);
       }
-      downloadXls({
+      downloadXlsx({
         fileName: `Input_Realisasi_KPI_${this.applied.year}_${this.exportStamp(
           'file',
-        )}.xls`,
+        )}.xlsx`,
         sheetName: `KPI ${this.applied.year}`,
         columns: EXPORT_COLUMNS,
         rows: matrix,
-        freezeRows: 1,
       });
     },
     // Label filter aktif untuk baris meta di file (mengikuti filter Search).
