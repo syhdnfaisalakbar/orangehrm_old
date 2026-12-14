@@ -881,7 +881,9 @@ import {
 import {OxdDialog} from '@ohrm/oxd';
 import Swal from 'sweetalert2';
 import useDateFormat from '@/core/util/composable/useDateFormat';
-import {XLSX_STYLE, statusStyleForColor} from '../utils/xlsxReport';
+// Export tombol Export = file .xls asli (Excel XML Spreadsheet 2003), bukan CSV
+// (permintaan Pak 2026-12-14).
+import {downloadXls, XLS_STYLE} from '../utils/xlsReport';
 import {
   divisiCode as divisiCodeOf,
   divisiName as divisiNameOf,
@@ -942,27 +944,6 @@ const MONTH_SHORT = [
   'Nov',
   'Des',
 ];
-
-// Unduh CSV tanpa dependency. Kutip/koma/baris baru di-escape, dan BOM UTF-8
-// ditambahkan supaya Excel (Windows) membaca huruf non-ASCII dengan benar.
-const downloadCsv = (fileName, matrix) => {
-  const escapeCell = (value) => {
-    const text = value === null || value === undefined ? '' : String(value);
-    return /[",;\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const csv = matrix.map((row) => row.map(escapeCell).join(',')).join('\r\n');
-  const blob = new Blob([`\uFEFF${csv}`], {
-    type: 'text/csv;charset=utf-8;',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-};
 
 // Kolom file Export Spreadsheet (.csv) — mirror kolom tabel + kolom Satuan
 // (Target dipisah dari satuannya supaya di spreadsheet tetap angka & bisa dijumlah).
@@ -2731,15 +2712,28 @@ export default {
       const s = this.groupSkor(g);
       return `orangehrm-status ${statusColor(s)}`;
     },
-    // --- Export Spreadsheet (.csv, zero-dep) -----------------------------
+    // --- Export Excel (.xls asli, zero-dep) -----------------------------
     // Diexport = SEMUA grup hasil filter (bukan hanya halaman pagination
     // aktif), bentuknya mirror tabel: baris indikator + baris TOTAL BOBOT.
-    // Baris judul/filter tidak ikut supaya kolom CSV langsung lurus (rapi saat
-    // dibuka di Excel / Google Sheets dan gampang difilter).
+    // File .xls (Excel XML Spreadsheet 2003) — angka tetap angka, header
+    // berwarna, baris TOTAL di-bold, freeze pane + AutoFilter aktif
+    // (permintaan Pak 2026-12-14: dulu file-nya CSV).
     exportExcel() {
       const groups = this.yearGroups;
       if (!groups.length) return;
-      const matrix = [EXPORT_COLUMNS.map((c) => c.title)];
+      const teks = (v) => ({
+        v: v === null || v === undefined ? '' : String(v),
+        s: XLS_STYLE.CELL,
+      });
+      const kepala = (v) => ({
+        v: v === null || v === undefined ? '' : v,
+        s: XLS_STYLE.HEADER,
+      });
+      const angka = (v, s = XLS_STYLE.NUM) => ({
+        v: v === null || v === undefined || v === '' ? '' : Number(v),
+        s,
+      });
+      const matrix = [EXPORT_COLUMNS.map((c) => kepala(c.title))];
       const monthCells = (y) =>
         Array.from({length: 12}, (_, i) => {
           const c = this.cellOf(y, i + 1);
@@ -2754,49 +2748,71 @@ export default {
         for (const y of g.rows) {
           const skor = this.yScore(y);
           matrix.push([
-            y.indikator,
-            this.divisiName(y.divisi),
-            y.cabang || 'HO',
-            Number(this.yTarget(y)) || 0,
-            y.satuan || '',
-            Number(this.yBobot(y)) || 0,
-            this.applied.year,
-            this.ySchedule(y) || '',
-            ...monthCells(y),
-            skor === null ? '' : Math.round(skor * 100) / 100,
-            this.yAvgAch(y) === null
-              ? ''
-              : Math.round(this.yAvgAch(y) * 100) / 100,
-            this.yStatusLabel(y),
+            teks(y.indikator),
+            teks(this.divisiName(y.divisi)),
+            teks(y.cabang || 'HO'),
+            angka(this.yTarget(y)),
+            teks(y.satuan || ''),
+            angka(this.yBobot(y)),
+            angka(this.applied.year),
+            teks(this.ySchedule(y) || ''),
+            ...monthCells(y).map((v) => (v === '' ? teks('') : angka(v))),
+            angka(
+              skor === null ? '' : Math.round(skor * 100) / 100,
+              XLS_STYLE.PCT,
+            ),
+            angka(
+              this.yAvgAch(y) === null
+                ? ''
+                : Math.round(this.yAvgAch(y) * 100) / 100,
+              XLS_STYLE.PCT,
+            ),
+            teks(this.yStatusLabel(y)),
           ]);
         }
         const gskor = this.yGroupScore(g);
+        const totalTeks = (v) => ({v, s: XLS_STYLE.TOTAL});
         matrix.push([
-          'TOTAL',
-          this.divisiName(g.divisi),
-          g.cabang || 'HO',
-          '',
-          '',
-          Math.round(this.yGroupBobot(g) * 100) / 100,
-          this.applied.year,
-          '',
+          totalTeks('TOTAL'),
+          totalTeks(this.divisiName(g.divisi)),
+          totalTeks(g.cabang || 'HO'),
+          totalTeks(''),
+          totalTeks(''),
+          angka(
+            Math.round(this.yGroupBobot(g) * 100) / 100,
+            XLS_STYLE.TOTAL_NUM,
+          ),
+          angka(this.applied.year, XLS_STYLE.TOTAL_NUM),
+          totalTeks(''),
           ...Array.from({length: 12}, (_, i) => {
             const gv = this.yGroupMonthScore(g, i + 1);
-            return gv === null ? '' : Math.round(gv * 100) / 100;
+            return angka(
+              gv === null ? '' : Math.round(gv * 100) / 100,
+              XLS_STYLE.TOTAL_NUM,
+            );
           }),
-          gskor === null ? '' : Math.round(gskor * 100) / 100,
-          this.yGroupAvgAch(g) === null
-            ? ''
-            : Math.round(this.yGroupAvgAch(g) * 100) / 100,
-          this.yGroupStatus(g),
+          angka(
+            gskor === null ? '' : Math.round(gskor * 100) / 100,
+            XLS_STYLE.TOTAL_PCT,
+          ),
+          angka(
+            this.yGroupAvgAch(g) === null
+              ? ''
+              : Math.round(this.yGroupAvgAch(g) * 100) / 100,
+            XLS_STYLE.TOTAL_PCT,
+          ),
+          totalTeks(this.yGroupStatus(g)),
         ]);
       }
-      downloadCsv(
-        `Input_Realisasi_KPI_${this.applied.year}_${this.exportStamp(
+      downloadXls({
+        fileName: `Input_Realisasi_KPI_${this.applied.year}_${this.exportStamp(
           'file',
-        )}.csv`,
-        matrix,
-      );
+        )}.xls`,
+        sheetName: `KPI ${this.applied.year}`,
+        columns: EXPORT_COLUMNS,
+        rows: matrix,
+        freezeRows: 1,
+      });
     },
     // Label filter aktif untuk baris meta di file (mengikuti filter Search).
     exportFilterText() {
@@ -2830,54 +2846,6 @@ export default {
       return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()} ${p(
         d.getHours(),
       )}:${p(d.getMinutes())}`;
-    },
-    // Baris indikator: pakai nilai yang TAMPIL di tabel (draft edit menimpa
-    // nilai server) supaya file == layar.
-    exportDataRow(r) {
-      const skor = this.scoreOf(r);
-      const real =
-        r.realisasi === '' || r.realisasi === null || r.realisasi === undefined
-          ? ''
-          : Number(r.realisasi);
-      return [
-        {v: r.indikator, s: XLSX_STYLE.CELL},
-        {v: this.divisiName(r.divisi), s: XLSX_STYLE.CELL},
-        {v: this.formatPeriode(r.periode), s: XLSX_STYLE.CELL},
-        {v: r.cabang || 'HO', s: XLSX_STYLE.CELL},
-        {v: Number(this.rowBobot(r)) || 0, s: XLSX_STYLE.NUM},
-        {v: Number(this.rowTarget(r)) || 0, s: XLSX_STYLE.NUM},
-        {v: r.satuan || '', s: XLSX_STYLE.CELL},
-        {v: this.rowSchedule(r) || '', s: XLSX_STYLE.CELL},
-        {v: real, s: XLSX_STYLE.NUM},
-        {
-          v: skor === null ? '' : Math.round(skor * 100) / 100,
-          s: XLSX_STYLE.PCT,
-        },
-        {v: this.statusLabel(r), s: statusStyleForColor(statusColor(skor))},
-        {v: r.bukti || '', s: XLSX_STYLE.CELL},
-      ];
-    },
-    // Baris TOTAL BOBOT per grup + capaian berbobot & statusnya.
-    exportTotalRow(g) {
-      const skor = this.groupSkor(g);
-      const grey = {v: '', s: XLSX_STYLE.TOTAL_LABEL};
-      return [
-        {v: 'TOTAL', s: XLSX_STYLE.TOTAL_LABEL},
-        {...grey},
-        {...grey},
-        {...grey},
-        {v: this.groupBobot(g), s: XLSX_STYLE.TOTAL_NUM},
-        {...grey},
-        {...grey},
-        {...grey},
-        {...grey},
-        {
-          v: skor === null ? '' : Math.round(skor * 100) / 100,
-          s: XLSX_STYLE.TOTAL_PCT,
-        },
-        {v: this.groupStatus(g), s: statusStyleForColor(statusColor(skor))},
-        {...grey},
-      ];
     },
     async fetchData() {
       this.isLoading = true;
