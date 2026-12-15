@@ -92,7 +92,7 @@ try {
               JOIN ohrm_kpi_setup s ON s.id = r.setup_id
               LEFT JOIN hs_hr_employee e ON e.emp_number = r.input_by
               WHERE $where
-              ORDER BY r.approval_status = 'Menunggu' DESC, r.periode DESC, r.divisi, r.id";
+              ORDER BY r.approval_status = 'Pending' DESC, r.periode DESC, r.divisi, r.id";
         $st = $pdo->prepare($q);
         $st->execute($params);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {

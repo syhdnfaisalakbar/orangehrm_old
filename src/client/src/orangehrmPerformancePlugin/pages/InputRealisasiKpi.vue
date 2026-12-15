@@ -1919,9 +1919,9 @@ export default {
     hasScore(r) {
       return this.scoreOf(r) !== null;
     },
-    // Baris yang masih menunggu keputusan approver (submitted=1, status Menunggu).
+    // Baris yang masih menunggu keputusan approver (submitted=1, status Pending).
     awaitingApproval(r) {
-      return !!r.submitted && /menunggu/i.test(String(r.approval_status || ''));
+      return !!r.submitted && /pending/i.test(String(r.approval_status || ''));
     },
     // Sudah final: disetujui approver -> tidak boleh dihapus siapa pun.
     approvalApproved(r) {
@@ -1930,7 +1930,7 @@ export default {
     // Checkbox hapus:
     // - ada pengajuan edit definisi -> terkunci
     // - DISETUJUI -> terkunci (data penilaian final)
-    // - Menunggu/Rejected -> boleh dihapus ADMIN (pengajuan dibatalkan, nilai ikut
+    // - Pending/Rejected -> boleh dihapus ADMIN (pengajuan dibatalkan, nilai ikut
     //   dihapus permanen); user biasa tidak boleh
     // - belum diajukan -> admin boleh; user hanya bila belum ada nilai
     isRowDeletable(r) {
@@ -2632,10 +2632,10 @@ export default {
       return this.pendingEdits.some((d) => ids.has(Number(d.setup_id)));
     },
     // Ringkasan status approval Achievement satu indikator pada tahun aktif,
-    // dipakai badge di kolom Aksi: {Approved: [bulan...], Rejected: [...], Menunggu: [...]}.
-    // Nilai status di DB: 'Menunggu' | 'Approved' | 'Rejected' (2026-12-15).
+    // dipakai badge di kolom Aksi: {Approved: [bulan...], Rejected: [...], Pending: [...]}.
+    // Nilai status di DB: 'Pending' | 'Approved' | 'Rejected' (2026-12-15).
     yApprovalMonths(y) {
-      const map = {Approved: [], Rejected: [], Menunggu: []};
+      const map = {Approved: [], Rejected: [], Pending: []};
       for (let m = 1; m <= 12; m += 1) {
         const c = this.cellOf(y, m);
         const s = c ? c.approval_status : null;
@@ -2643,20 +2643,20 @@ export default {
       }
       return map;
     },
-    // Prioritas label: ada yang Rejected > masih Menunggu > semua Approved.
+    // Prioritas label: ada yang Rejected > masih Pending > semua Approved.
     // Diberi awalan "Verifikasi:" supaya tidak tertukar dengan pengajuan
     // target/bobot (permintaan Pak 2026-12-10).
     yApprovalLabel(y) {
       const a = this.yApprovalMonths(y);
       if (a.Rejected.length) return 'Verifikasi: Rejected';
-      if (a.Menunggu.length) return 'Verifikasi: Menunggu';
+      if (a.Pending.length) return 'Verifikasi: Pending';
       if (a.Approved.length) return 'Verifikasi: Approved';
       return '';
     },
     yApprovalClass(y) {
       const l = this.yApprovalLabel(y);
       if (l.indexOf('Rejected') !== -1) return 'status-red';
-      if (l.indexOf('Menunggu') !== -1) return 'status-yellow';
+      if (l.indexOf('Pending') !== -1) return 'status-yellow';
       if (l.indexOf('Approved') !== -1) return 'status-green';
       return '';
     },
@@ -2666,7 +2666,7 @@ export default {
       const nm = (ms) => ms.map((m) => this.monthShort[m - 1]).join(', ');
       const parts = [];
       if (a.Approved.length) parts.push(`Approved: ${nm(a.Approved)}`);
-      if (a.Menunggu.length) parts.push(`Menunggu: ${nm(a.Menunggu)}`);
+      if (a.Pending.length) parts.push(`Pending: ${nm(a.Pending)}`);
       if (a.Rejected.length) parts.push(`Rejected: ${nm(a.Rejected)}`);
       // Jelas bahwa ini status VERIFIKASI ACHIEVEMENT, bukan target/bobot.
       return parts.length
@@ -2674,19 +2674,19 @@ export default {
         : '';
     },
     approvalBadgeClass(r) {
-      // Badge status approval per baris: Menunggu(kuning)/Approved(hijau)/
+      // Badge status approval per baris: Pending(kuning)/Approved(hijau)/
       // Rejected(merah). Belum diajukan (null/'') = abu-abu.
       const s = r.approval_status;
       if (s === 'Approved') return 'orangehrm-status status-green';
       if (s === 'Rejected') return 'orangehrm-status status-red';
-      if (s === 'Menunggu') return 'orangehrm-status status-yellow';
+      if (s === 'Pending') return 'orangehrm-status status-yellow';
       return 'orangehrm-status status-grey';
     },
     approvalLabel(r) {
       const s = r.approval_status;
       if (s === 'Approved') return 'Approved';
       if (s === 'Rejected') return 'Rejected';
-      if (s === 'Menunggu') return 'Menunggu';
+      if (s === 'Pending') return 'Pending';
       return 'Belum diajukan';
     },
     formatPeriode(ym) {

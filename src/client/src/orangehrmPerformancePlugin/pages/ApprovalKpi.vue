@@ -6,12 +6,12 @@
  * Data dari web/proxy/get_approval.php & update_approval.php.
  *
  * Alur: User Input Realisasi -> Simpan Draft (belum terlihat) -> Ajukan
- * Verifikasi & Approve (submitted=1, approval_status='Menunggu') -> baris
+ * Verifikasi & Approve (submitted=1, approval_status='Pending') -> baris
  * muncul di halaman ini -> Admin Approve (Approved) / Reject (Rejected +
  * alasan).
  *
  * Approval/Reject PER BARIS (setup_id+periode). Tombol Approve/Reject HANYA
- * aktif untuk baris berstatus 'Menunggu'; status lain tampil read-only agar
+ * aktif untuk baris berstatus 'Pending'; status lain tampil read-only agar
  * riwayat disetujui/ditolak tetap terlihat.
  */
 -->
@@ -188,7 +188,7 @@
               <tr v-for="r in paginatedRows" :key="r.id">
                 <td class="orangehrm-check-cell">
                   <input
-                    v-if="r.approval_status === 'Menunggu'"
+                    v-if="r.approval_status === 'Pending'"
                     type="checkbox"
                     class="oxd-input"
                     :checked="selectedIds.includes(r.id)"
@@ -238,7 +238,7 @@
                     v-if="
                       isAdmin &&
                       verifikasiEnabled &&
-                      r.approval_status === 'Menunggu'
+                      r.approval_status === 'Pending'
                     "
                   >
                     <oxd-icon-button
@@ -266,8 +266,8 @@
                         {{ r.reject_reason }}
                       </div>
                     </template>
-                    <template v-else-if="r.approval_status === 'Menunggu'"
-                      >Menunggu</template
+                    <template v-else-if="r.approval_status === 'Pending'"
+                      >Pending</template
                     >
                   </oxd-text>
                 </td>
@@ -508,7 +508,7 @@ import {OxdDialog} from '@ohrm/oxd';
 
 const APPROVAL_STATUS = [
   {id: 0, label: 'Semua'},
-  {id: 1, label: 'Menunggu'},
+  {id: 1, label: 'Pending'},
   {id: 2, label: 'Approved'},
   {id: 3, label: 'Rejected'},
 ];
@@ -618,7 +618,7 @@ export default {
       });
     },
     pendingRows() {
-      return this.filteredRows.filter((r) => r.approval_status === 'Menunggu');
+      return this.filteredRows.filter((r) => r.approval_status === 'Pending');
     },
     rejectedRows() {
       return this.filteredRows.filter((r) => r.approval_status === 'Rejected');
@@ -632,7 +632,7 @@ export default {
     },
     // Baris pending pada HALAMAN aktif (utk checkbox "pilih semua" per halaman).
     pendingRowsPage() {
-      return this.paginatedRows.filter((r) => r.approval_status === 'Menunggu');
+      return this.paginatedRows.filter((r) => r.approval_status === 'Pending');
     },
     // Opsi Status untuk filter tab Edit Indikator (request_status).
     editApprovalOptions() {
@@ -981,7 +981,7 @@ export default {
       return 'orangehrm-score-red';
     },
     approvalClass(s) {
-      if (s === 'Menunggu') return '--pending';
+      if (s === 'Pending') return '--pending';
       if (s === 'Approved') return '--approved';
       if (s === 'Rejected') return '--rejected';
       return '';

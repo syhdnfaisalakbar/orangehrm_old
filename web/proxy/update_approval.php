@@ -74,7 +74,7 @@ try {
 
     // Pastikan semua baris ada (optional check; lompat baris yang tak ditemukan)
     // Status realisasi memakai istilah Inggris sejak 2026-12-15 (permintaan Pak):
-    // Disetujui -> Approved, Ditolak -> Rejected. 'Menunggu' tidak berubah.
+    // Status realisasi: 'Pending' (dulu 'Menunggu'), 'Approved', 'Rejected'.
     $newStatus  = $decision === 'approve' ? 'Approved' : 'Rejected';
     $reasonVal  = $decision === 'reject' ? $reason : null;
     // Reject = buka kunci (permintaan Pak 2026-11-17): `submitted` direset 0

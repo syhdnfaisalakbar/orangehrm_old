@@ -165,7 +165,7 @@ try {
             sumber_data = IF(VALUES(sumber_data) IS NULL OR VALUES(sumber_data) = '', sumber_data, VALUES(sumber_data)),
             kpi_ach   = VALUES(kpi_ach),
             submitted = GREATEST(submitted, VALUES(submitted)),
-            approval_status = IF(VALUES(submitted) = 1, 'Menunggu', approval_status),
+            approval_status = IF(VALUES(submitted) = 1, 'Pending', approval_status),
             -- Pengajuan ulang setelah ditolak: alasan penolakan lama dibersihkan.
             reject_reason = IF(VALUES(submitted) = 1, NULL, reject_reason),
             updated_at = CURRENT_TIMESTAMP"
@@ -239,7 +239,7 @@ try {
         // Submit hanya untuk baris yang terisi; baris kosong tidak dikunci
         if ($submitted && $real === null) { $skippedEmpty++; continue; }
 
-        $approvalStatus = $submitted ? 'Menunggu' : null;
+        $approvalStatus = $submitted ? 'Pending' : null;
         // Ambil baris lama (sebelum upsert) utk deteksi perubahan + snapshot
         // bobot/target bulan itu (kalau ada, dipakai menghitung kpi_ach).
         $getOld->execute([$setupId, $periode, $cabang]);

@@ -130,7 +130,7 @@ try {
     }
 
     // Defense per (setup, periode): tolak baris yang sudah DISETUJUI.
-    // Yang masih 'Menunggu' boleh dihapus ADMIN lewat purge_data (pengajuan
+    // Yang masih 'Pending' boleh dihapus ADMIN lewat purge_data (pengajuan
     // dibatalkan sekaligus) — permintaan Pak 2026-12-04.
     // 'Ditolak' otomatis submitted=0 di update_approval.php, jadi tidak ikut di sini.
     $chk = $pdo->prepare(
@@ -171,10 +171,10 @@ try {
         $delE = $pdo->prepare("DELETE FROM ohrm_kpi_setup_edit_request WHERE setup_id = ?");
         $delS = $pdo->prepare("DELETE FROM ohrm_kpi_setup WHERE id = ?");
         $insM = $pdo->prepare("INSERT IGNORE INTO ohrm_kpi_setup_period_delete (setup_id, periode, deleted_by) VALUES (?, ?, ?)");
-        // Pengajuan approval yang masih 'Menunggu' ikut dibatalkan: nilai yang
+        // Pengajuan approval yang masih 'Pending' ikut dibatalkan: nilai yang
         // dihapus berarti hilang dari antrian approval, begitu pula log prosesnya.
         $delLog = $pdo->prepare("DELETE FROM ohrm_kpi_approval_log WHERE setup_id = ? AND periode = ?");
-        $pend = $pdo->prepare("SELECT COUNT(*) FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 AND approval_status = 'Menunggu'");
+        $pend = $pdo->prepare("SELECT COUNT(*) FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 AND approval_status = 'Pending'");
         // Setup "semua periode" yang tahunnya sudah DIBERSIHKAN TOTAL (12 bulan
         // tahun itu ditandai terhapus) langsung dibuang barisnya supaya tidak
         // menyisakan "baris hantu": aktif=1 tapi tak tampil di tabel, dan bikin
