@@ -7,7 +7,7 @@
  *
  * Alur: User Input Realisasi -> Simpan Draft (belum terlihat) -> Ajukan
  * Verifikasi & Approve (submitted=1, approval_status='Menunggu') -> baris
- * muncul di halaman ini -> Admin Approve (Disetujui) / Reject (Ditolak +
+ * muncul di halaman ini -> Admin Approve (Approved) / Reject (Rejected +
  * alasan).
  *
  * Approval/Reject PER BARIS (setup_id+periode). Tombol Approve/Reject HANYA
@@ -257,11 +257,11 @@
                     />
                   </template>
                   <oxd-text v-else type="subtitle-2" class="orangehrm-done">
-                    <template v-if="r.approval_status === 'Disetujui'"
-                      >✓ Disetujui</template
+                    <template v-if="r.approval_status === 'Approved'"
+                      >✓ Approved</template
                     >
-                    <template v-else-if="r.approval_status === 'Ditolak'">
-                      ✕ Ditolak
+                    <template v-else-if="r.approval_status === 'Rejected'">
+                      ✕ Rejected
                       <div v-if="r.reject_reason" class="orangehrm-reason">
                         {{ r.reject_reason }}
                       </div>
@@ -509,8 +509,8 @@ import {OxdDialog} from '@ohrm/oxd';
 const APPROVAL_STATUS = [
   {id: 0, label: 'Semua'},
   {id: 1, label: 'Menunggu'},
-  {id: 2, label: 'Disetujui'},
-  {id: 3, label: 'Ditolak'},
+  {id: 2, label: 'Approved'},
+  {id: 3, label: 'Rejected'},
 ];
 
 // Jumlah baris per halaman tabel Approval (Realisasi & Edit Indikator).
@@ -621,7 +621,7 @@ export default {
       return this.filteredRows.filter((r) => r.approval_status === 'Menunggu');
     },
     rejectedRows() {
-      return this.filteredRows.filter((r) => r.approval_status === 'Ditolak');
+      return this.filteredRows.filter((r) => r.approval_status === 'Rejected');
     },
     realisasiPages() {
       return Math.ceil(this.filteredRows.length / PAGE_SIZE);
@@ -889,8 +889,8 @@ export default {
     },
     timelineActionLabel(action) {
       if (action === 'submitted') return 'Diajukan';
-      if (action === 'approved') return 'Disetujui';
-      if (action === 'rejected') return 'Ditolak';
+      if (action === 'approved') return 'Approved';
+      if (action === 'rejected') return 'Rejected';
       return action;
     },
     timelineActionClass(action) {
@@ -982,8 +982,8 @@ export default {
     },
     approvalClass(s) {
       if (s === 'Menunggu') return '--pending';
-      if (s === 'Disetujui') return '--approved';
-      if (s === 'Ditolak') return '--rejected';
+      if (s === 'Approved') return '--approved';
+      if (s === 'Rejected') return '--rejected';
       return '';
     },
     switchTab(mode) {

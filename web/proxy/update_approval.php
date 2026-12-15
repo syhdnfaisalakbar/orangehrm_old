@@ -10,7 +10,7 @@ require_once __DIR__ . '/_kpi_verifikasi_switch.php';
  *
  * Approve/Reject satu ATAU banyak baris realisasi KPI sekaligus (bulk). Hanya
  * admin yang boleh approve/reject. Reject WAJIB alasan. Setelah approve ->
- * 'Disetujui', reject -> 'Ditolak'. 'id' (single) atau 'ids' (array) dipakai
+ * 'Approved', reject -> 'Rejected'. 'id' (single) atau 'ids' (array) dipakai
  * biar fleksibel — jika keduanya, 'ids' menang.
  */
 header('Content-Type: application/json');
@@ -73,7 +73,9 @@ try {
     }
 
     // Pastikan semua baris ada (optional check; lompat baris yang tak ditemukan)
-    $newStatus  = $decision === 'approve' ? 'Disetujui' : 'Ditolak';
+    // Status realisasi memakai istilah Inggris sejak 2026-12-15 (permintaan Pak):
+    // Disetujui -> Approved, Ditolak -> Rejected. 'Menunggu' tidak berubah.
+    $newStatus  = $decision === 'approve' ? 'Approved' : 'Rejected';
     $reasonVal  = $decision === 'reject' ? $reason : null;
     // Reject = buka kunci (permintaan Pak 2026-11-17): `submitted` direset 0
     // supaya baris yang ditolak bisa diperbaiki lalu diajukan ulang. Approve
@@ -82,7 +84,7 @@ try {
     $upd = $pdo->prepare("UPDATE ohrm_kpi_realisasi
         SET approval_status = ?, approved_by = ?, approved_at = NOW(),
             reject_reason = ?,
-            submitted = IF(? = 'Ditolak', 0, submitted)
+            submitted = IF(? = 'Rejected', 0, submitted)
         WHERE id = ?");
     $n = 0;
     $getRow = $pdo->prepare("SELECT setup_id, divisi, periode, realisasi, kpi_ach FROM ohrm_kpi_realisasi WHERE id = ?");
@@ -103,13 +105,13 @@ try {
                 ':realisasi'=> $row['realisasi'] !== null ? (float)$row['realisasi'] : null,
                 ':kpi_ach'  => $row['kpi_ach'] !== null ? (float)$row['kpi_ach'] : null,
                 ':acted_by' => $emp,
-                ':note'     => $decision === 'reject' ? $reason : 'Disetujui',
+                ':note'     => $decision === 'reject' ? $reason : 'Approved',
             ]);
         }
     }
 
     echo json_encode(['status'=>'success',
-        'message'=>(($decision==='approve' ? 'Disetujui' : 'Ditolak')." $n indikator."),
+        'message'=>(($decision==='approve' ? 'Approved' : 'Rejected')." $n indikator."),
         'ids'=>$ids, 'count'=>$n]);
 } catch (Exception $e) {
     echo json_encode(['status'=>'error','message'=>'Gagal update approval: '.$e->getMessage()]);

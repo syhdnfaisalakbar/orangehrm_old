@@ -136,7 +136,7 @@ try {
     $chk = $pdo->prepare(
         "SELECT 1 FROM ohrm_kpi_realisasi
           WHERE setup_id = ? AND periode = ? AND submitted = 1
-            AND approval_status = 'Disetujui' LIMIT 1"
+            AND approval_status = 'Approved' LIMIT 1"
     );
     $chkSubmit = $pdo->prepare(
         "SELECT 1 FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 LIMIT 1"
