@@ -5,6 +5,10 @@
  * Permintaan Pak (2026-12-10): proses verifikasi achievement DINONAKTIFKAN
  * sementara sementara angka masih dirapikan.
  *
+ * 2026-12-15: DINYALAKAN LAGI untuk tombol "Submit Final KPI" di Input
+ * Realisasi KPI (tombol lama "Ajukan Verifikasi & Approve" diganti nama;
+ * kirim indikator tercentang ke antrian approval BOD, lalu BOD approve/reject).
+ *
  * false = NONAKTIF
  *   - tombol "Ajukan Verifikasi & Approve" disembunyikan di UI
  *     (flag `verifikasi_enabled` dari get_kpi_realisasi.php),
@@ -18,7 +22,7 @@
  */
 
 if (!defined('KPI_ACH_VERIFIKASI_ENABLED')) {
-    define('KPI_ACH_VERIFIKASI_ENABLED', false);
+    define('KPI_ACH_VERIFIKASI_ENABLED', true);
 }
 
 if (!function_exists('kpiAchVerifikasiAktif')) {

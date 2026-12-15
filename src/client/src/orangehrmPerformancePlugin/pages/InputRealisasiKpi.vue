@@ -864,14 +864,15 @@
             type="button"
             @click="saveDraft"
           />
-          <!-- Verifikasi achievement BISA DINONAKTIFKAN dari server
-               (web/proxy/_kpi_verifikasi_switch.php). Permintaan Pak 2026-12-10:
-               proses verifikasi di-disable dulu, cukup Simpan sebagai draft. -->
+          <!-- Tombol baru (permintaan Pak 2026-12-15): "Submit Final KPI".
+               Selalu tampil di samping Simpan, DISABLE selama belum ada
+               indikator yang dicentang, dan mengirim nilai indikator tercentang
+               ke antrian approval (BOD) — aksi yang sama dengan tombol lama
+               "Ajukan Verifikasi & Approve" (onSubmit -> save(true)). -->
           <oxd-button
-            v-if="verifikasiEnabled"
             class="orangehrm-left-space orangehrm-btn-kuning"
             display-type="warning"
-            :label="'Ajukan Verifikasi & Approve'"
+            label="Submit Final KPI"
             type="submit"
             :disabled="!hasSelection"
           />
