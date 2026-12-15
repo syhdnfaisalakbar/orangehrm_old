@@ -186,6 +186,63 @@ try {
             }
         }
     } else {
+        // Indikator yang SEMUA periodenya sudah dihapus (soft delete lewat ikon
+        // hapus: baris aktif=1 tapi 12 bulan tahun itu tercatat di
+        // ohrm_kpi_setup_period_delete) dianggap sudah tidak ada. Tambah ulang
+        // indikator dengan nama sama -> baris lama DIPULIHKAN (bukan ditolak
+        // sebagai duplikat, dan tidak membuat baris kembar). Kasus nyata
+        // 2026-12-14: 'Sales' divisi RTL (Homestory) tahun 2026.
+        if ($tahun !== null) {
+            $stG = $pdo->prepare(
+                "SELECT s.id,
+                        (SELECT COUNT(*) FROM ohrm_kpi_setup_period_delete pd
+                          WHERE pd.setup_id = s.id
+                            AND pd.periode LIKE CONCAT(:pref, '-%')) AS n_del
+                   FROM ohrm_kpi_setup s
+                  WHERE s.aktif = 1 AND s.divisi = :divisi
+                    AND TRIM(LOWER(s.indikator)) = TRIM(LOWER(:indikator))
+                    AND COALESCE(s.cabang, '') = :cabang
+                    AND COALESCE(s.periode, '') = :periode
+                    AND COALESCE(s.tahun, 0) = :tahun
+                  ORDER BY s.id DESC LIMIT 1"
+            );
+            $stG->execute([
+                ':pref'      => (string)$tahun,
+                ':divisi'    => $divisi,
+                ':indikator' => $indikator,
+                ':cabang'    => $cabang,
+                ':periode'   => $periode,
+                ':tahun'     => $tahun,
+            ]);
+            $ghost = $stG->fetch(PDO::FETCH_ASSOC);
+            if ($ghost && (int)$ghost['n_del'] >= 12) {
+                $ghostId = (int)$ghost['id'];
+                $pdo->prepare(
+                    "DELETE FROM ohrm_kpi_setup_period_delete
+                      WHERE setup_id = ? AND periode LIKE ?"
+                )->execute([$ghostId, $tahun . '-%']);
+                $pdo->prepare(
+                    "UPDATE ohrm_kpi_setup
+                        SET target = ?, bobot = ?, schedule = ?, rumus = ?,
+                            satuan = ?, pengukuran = ?, lower_better = ?,
+                            updated_at = NOW()
+                      WHERE id = ?"
+                )->execute([
+                    $target, $bobot, $schedule,
+                    $rumus !== '' ? $rumus : ($lower ? '(Target ÷ Realisasi) × 100%' : '(Realisasi ÷ Target) × 100%'),
+                    $satuan !== '' ? $satuan : '%',
+                    $pengukuran !== '' ? $pengukuran : $indikator,
+                    $lower, $ghostId,
+                ]);
+                echo json_encode([
+                    'status'  => 'success',
+                    'message' => 'Indikator berhasil ditambahkan (data lama dipulihkan)',
+                    'data'    => ['setup_id' => $ghostId, 'divisi' => $divisi, 'restored' => true],
+                ]);
+                exit;
+            }
+        }
+
         // Validasi duplikat (permintaan Pak): indikator dianggap kembar HANYA bila
         // nama sama di divisi + cabang + tahun yang sama DAN periodenya sama persis.
         // '' (kosong) = "Semua Periode". Nama sama dengan periode/tahun BERBEDA
