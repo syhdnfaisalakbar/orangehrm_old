@@ -3336,6 +3336,10 @@ export default {
             : `#${sid} ${per}`;
         })
         .join(', ');
+      // Admin selalu diberi pilihan eksplisit "Hapus permanen" (permintaan Pak
+      // 2026-12-15). Default tercentang kalau baris sudah punya nilai / menunggu
+      // approval, karena data itu tetap harus dibuang supaya tidak jadi sampah.
+      const bolehPilihPurge = this.isAdmin;
       Swal.fire({
         title: 'Hapus Indikator?',
         text:
@@ -3345,12 +3349,26 @@ export default {
             : '') +
           (purge ? ` — ${alasan.join(', ')}.` : ''),
         icon: 'warning',
+        input: bolehPilihPurge ? 'checkbox' : undefined,
+        inputLabel: bolehPilihPurge
+          ? 'Hapus permanen — definisi indikator + seluruh nilai/riwayatnya dibuang. Kalau tidak dicentang, indikator hanya disembunyikan dari tabel dan nama yang sama bisa dipakai lagi.'
+          : undefined,
+        inputValue: bolehPilihPurge ? purge : undefined,
+        // Nilai checkbox dibaca eksplisit dari DOM: beberapa versi SweetAlert
+        // tidak mengirim result.value utk input checkbox yang diubah program.
+        preConfirm: () =>
+          bolehPilihPurge
+            ? !!document.querySelector('.swal2-popup input[type=checkbox]')
+                ?.checked
+            : true,
         showCancelButton: true,
         confirmButtonText: purge ? 'Lanjut' : 'Ya, Hapus',
         cancelButtonText: 'Batal',
       }).then((result) => {
         if (!result.isConfirmed) return;
-        if (!purge) {
+        // purge = dicentang admin ATAU kondisi lama (punya nilai/menunggu approval).
+        const purgeNow = purge || result.value === true;
+        if (!purgeNow) {
           this.deleteSelected(deletableKeys, false);
           return;
         }

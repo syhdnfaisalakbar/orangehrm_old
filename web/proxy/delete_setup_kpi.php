@@ -104,13 +104,15 @@ try {
     // Ambil setup (aktif=1) utk semua setup_id yang terlibat + cek scope divisi
     $setupIds = array_values(array_unique(array_map(fn($i) => $i['setup_id'], $items)));
     $in = implode(',', array_fill(0, count($setupIds), '?'));
-    $sel = $pdo->prepare("SELECT id, divisi, periode FROM ohrm_kpi_setup WHERE aktif = 1 AND id IN ($in)");
+    $sel = $pdo->prepare("SELECT id, divisi, periode, tahun FROM ohrm_kpi_setup WHERE aktif = 1 AND id IN ($in)");
     $sel->execute($setupIds);
     $setupDivisi = [];
     $setupPeriode = [];
+    $setupTahun = [];
     foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $setupDivisi[(int)$r['id']] = $r['divisi'];
         $setupPeriode[(int)$r['id']] = $r['periode'] !== null ? (string)$r['periode'] : null;
+        $setupTahun[(int)$r['id']] = $r['tahun'] !== null ? (int)$r['tahun'] : null;
     }
 
     $allowed = [];
@@ -173,10 +175,18 @@ try {
         // dihapus berarti hilang dari antrian approval, begitu pula log prosesnya.
         $delLog = $pdo->prepare("DELETE FROM ohrm_kpi_approval_log WHERE setup_id = ? AND periode = ?");
         $pend = $pdo->prepare("SELECT COUNT(*) FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 AND approval_status = 'Menunggu'");
+        // Setup "semua periode" yang tahunnya sudah DIBERSIHKAN TOTAL (12 bulan
+        // tahun itu ditandai terhapus) langsung dibuang barisnya supaya tidak
+        // menyisakan "baris hantu": aktif=1 tapi tak tampil di tabel, dan bikin
+        // tambah indikator dengan nama sama ditolak sebagai duplikat.
+        $cntDel = $pdo->prepare(
+            "SELECT COUNT(DISTINCT periode) FROM ohrm_kpi_setup_period_delete
+              WHERE setup_id = ? AND periode LIKE ?"
+        );
         // Dijalankan lewat retry: kalau baris sedang dikunci transaksi lain,
         // MySQL 1205 ditangkap dan blok ini diulang (semua operasi idempotent).
         [$n, $def, $rowsR, $cancelled] = kpiWithLockRetry(
-            function () use ($allowed, $setupPeriode, $emp, $pend, $delR, $delH, $delLog, $delE, $delM, $delS, $insM) {
+            function () use ($allowed, $setupPeriode, $setupTahun, $emp, $pend, $cntDel, $delR, $delH, $delLog, $delE, $delM, $delS, $insM) {
                 $n = 0; $def = 0; $rowsR = 0; $cancelled = 0;
                 foreach ($allowed as $it) {
                     $sid = (int)$it['setup_id'];
@@ -195,6 +205,16 @@ try {
                         $def++;
                     } else {
                         $insM->execute([$sid, $per, $emp > 0 ? $emp : null]);
+                        $th = $setupTahun[$sid] ?? null;
+                        if ($th !== null) {
+                            $cntDel->execute([$sid, $th . '-%']);
+                            if ((int)$cntDel->fetchColumn() >= 12) {
+                                $delE->execute([$sid]);
+                                $delM->execute([$sid]);
+                                $delS->execute([$sid]);
+                                $def++;
+                            }
+                        }
                     }
                     $n++;
                 }
