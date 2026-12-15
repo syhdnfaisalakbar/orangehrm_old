@@ -3081,9 +3081,21 @@ export default {
       return failed.length;
     },
     onSubmit() {
-      // Tombol "Ajukan Verifikasi & Approve" AKTIF kembali (2026-10-06) —
-      // mengirim submit=true ke save_kpi_realisasi.php (mengunci baris terisi).
-      this.save(true);
+      // Konfirmasi dulu sebelum Submit Final KPI (permintaan Pak 2026-12-15):
+      // data terkunci setelah disetujui manajemen.
+      Swal.fire({
+        title: 'Submit Final KPI?',
+        text: 'Pastikan data sudah benar karena tidak bisa diubah kembali jika sudah disetujui oleh manajemen',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, Submit',
+        cancelButtonText: 'Batal',
+      }).then((result) => {
+        if (!result.isConfirmed) return;
+        // Tombol "Ajukan Verifikasi & Approve" AKTIF kembali (2026-10-06) —
+        // mengirim submit=true ke save_kpi_realisasi.php (mengunci baris terisi).
+        this.save(true);
+      });
     },
     onSearch() {
       // Snapshot filter -> tampilan. Year dipakai juga untuk memuat 12 bulan
