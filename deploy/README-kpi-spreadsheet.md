@@ -6,12 +6,17 @@ spreadsheet:
 
 https://docs.google.com/spreadsheets/d/1KNsHPaAV5SINewA4w1X2zzIDehnVVZySD0SClh1ZSRA/edit?gid=0#gid=0
 
-Kolom yang diisi (baris 1 = header, dibuat otomatis):
+Kolom yang diisi (baris 1 = header, dibuat otomatis). Script mencocokkan kolom
+berdasarkan NAMA HEADER, jadi urutan kolom bebas dan header baru (mis. Email)
+ditambahkan otomatis di ujung kanan:
 
-| Pengaju | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval |
-|---|---|---|---|---|
+| Pengaju | Email | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval |
+|---|---|---|---|---|---|
 
-Contoh isi: `Syahdan Akbar | QM | November 2026, Desember 2026 | 2 | http://…/performance/approvalKpi`
+Contoh isi: `Syahdan Akbar | syahdan.faisal@aditya.co.id | QM | Januari - November 2026 | 2 | http://…/performance/approvalKpi`
+
+Email = `emp_work_email` user yang login (kalau kosong pakai `emp_oth_email`).
+Periode ditulis rentang: "Januari - November 2026" (satu bulan: "Desember 2026").
 
 Satu klik Submit = satu baris (kalau submit 2 bulan sekaligus, periode digabung
 koma dan jumlah = total baris yang diajukan pada klik itu).
@@ -20,7 +25,9 @@ koma dan jumlah = total baris yang diajukan pada klik itu).
 
 1. Buka spreadsheet di atas → menu **Extensions → Apps Script**.
 2. Hapus isi `Code.gs`, tempel seluruh isi `deploy/apps_script_kpi_submit.gs`, simpan.
-3. **Deploy → New deployment → Web app**:
+3. Kalau UPDATE dari versi lama: **Deploy → Manage deployments → ikon pensil
+   (Edit) → Version: New version → Deploy** (URL `/exec` tetap sama, config
+   tidak perlu diubah). Kalau pertama kali: **Deploy → New deployment → Web app**:
    - Execute as: **Me**
    - Who has access: **Anyone**
    - Deploy → Authorize access (akun pemilik sheet).

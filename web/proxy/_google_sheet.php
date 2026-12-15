@@ -9,8 +9,10 @@
  * Konfigurasi: `google_sheet.kpi_submit_url` di web/proxy/config.php
  * (lihat config.example.php). URL web app = kredensial; jangan di-commit.
  *
- * Kolom yang dikirim (sesuai permintaan Pak 2026-12-15):
- *   pengaju, divisi, periode, jumlah_indikator, halaman_approval
+ * Kolom yang dikirim:
+ *   pengaju, email, divisi, periode, jumlah_indikator, halaman_approval
+ * (email = emp_work_email user yang login, fallback emp_oth_email;
+ *  ditambahkan 2026-12-15 atas permintaan Pak).
  *
  * AMAN: kalau URL belum diisi / cURL gagal / Google menolak, fungsi
  * mengembalikan status gagal tanpa exception — Submit Final KPI TIDAK boleh
@@ -137,16 +139,23 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
     if (!google_sheet_is_configured()) return false;
 
     $nama = '';
+    $email = '';
     if ($emp > 0) {
         try {
             $st = $pdo->prepare(
-                "SELECT TRIM(CONCAT(COALESCE(emp_firstname,''), ' ', COALESCE(emp_lastname,'')))
+                "SELECT TRIM(CONCAT(COALESCE(emp_firstname,''), ' ', COALESCE(emp_lastname,''))),
+                        COALESCE(NULLIF(TRIM(emp_work_email), ''), TRIM(COALESCE(emp_oth_email, '')))
                  FROM hs_hr_employee WHERE emp_number = ?"
             );
             $st->execute([$emp]);
-            $nama = (string)($st->fetchColumn() ?: '');
+            $rowEmp = $st->fetch(PDO::FETCH_NUM);
+            if ($rowEmp) {
+                $nama = (string)($rowEmp[0] ?: '');
+                $email = (string)($rowEmp[1] ?: '');
+            }
         } catch (Throwable $e) {
             $nama = '';
+            $email = '';
         }
     }
     if ($nama === '') $nama = 'Karyawan #' . $emp;
@@ -170,6 +179,7 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
 
     $payload = [
         'pengaju'           => $nama,
+        'email'             => $email,
         'divisi'            => implode(', ', $divisi),
         'periode'           => $periodeLabel,
         'jumlah_indikator'  => count($rows),
