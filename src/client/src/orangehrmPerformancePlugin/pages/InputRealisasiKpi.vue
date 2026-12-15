@@ -3041,7 +3041,7 @@ export default {
       this.save(false);
     },
     // Kirim semua draft edit definisi (target/bobot/schedule) ke
-    // save_setup_edit_request.php sbg request 'Menunggu'. Yang berhasil
+    // save_setup_edit_request.php sbg request 'Pending'. Yang berhasil
     // dikirim keluar dari pendingEdits; yang gagal dipertahankan biar bisa
     // dicoba lagi. Return jumlah draft yang gagal.
     async submitPendingEdits(drafts) {

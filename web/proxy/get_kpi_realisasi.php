@@ -129,9 +129,9 @@ try {
                 {$tahunSelect}, s.indikator, s.pengukuran, s.rumus, s.target, s.satuan,
                 s.bobot, s.schedule, s.lower_better AS `lower`,
                 EXISTS(SELECT 1 FROM ohrm_kpi_setup_edit_request er
-                       WHERE er.setup_id = s.id AND er.request_status = 'Menunggu') AS edit_pending,
+                       WHERE er.setup_id = s.id AND er.request_status = 'Pending') AS edit_pending,
                 EXISTS(SELECT 1 FROM ohrm_kpi_setup_edit_request er2
-                       WHERE er2.setup_id = s.id AND er2.request_status = 'Disetujui') AS edit_approved
+                       WHERE er2.setup_id = s.id AND er2.request_status = 'Approved') AS edit_approved
          FROM ohrm_kpi_setup s
          WHERE s.divisi = :divisi AND s.aktif = 1
                -- Keputusan Pak (2026-11-16): indikator periode KHUSUS menggantikan

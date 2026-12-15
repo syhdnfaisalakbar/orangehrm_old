@@ -132,7 +132,7 @@ try {
     // Defense per (setup, periode): tolak baris yang sudah DISETUJUI.
     // Yang masih 'Pending' boleh dihapus ADMIN lewat purge_data (pengajuan
     // dibatalkan sekaligus) — permintaan Pak 2026-12-04.
-    // 'Ditolak' otomatis submitted=0 di update_approval.php, jadi tidak ikut di sini.
+    // 'Rejected' otomatis submitted=0 di update_approval.php, jadi tidak ikut di sini.
     $chk = $pdo->prepare(
         "SELECT 1 FROM ohrm_kpi_realisasi
           WHERE setup_id = ? AND periode = ? AND submitted = 1

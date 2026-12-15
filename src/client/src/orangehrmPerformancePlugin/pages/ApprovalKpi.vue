@@ -380,7 +380,7 @@
                   </span>
                 </td>
                 <td>
-                  <template v-if="isAdmin && er.request_status === 'Menunggu'">
+                  <template v-if="isAdmin && er.request_status === 'Pending'">
                     <div class="orangehrm-edit-actions">
                       <oxd-button
                         display-type="success"
@@ -398,16 +398,16 @@
                     </div>
                   </template>
                   <span v-else class="orangehrm-done">
-                    <template v-if="er.request_status === 'Disetujui'"
-                      >✓ Disetujui</template
+                    <template v-if="er.request_status === 'Approved'"
+                      >✓ Approved</template
                     >
-                    <template v-else-if="er.request_status === 'Ditolak'"
-                      >✕ Ditolak
+                    <template v-else-if="er.request_status === 'Rejected'"
+                      >✕ Rejected
                       <div v-if="er.reject_reason" class="orangehrm-reason">
                         {{ er.reject_reason }}
                       </div></template
                     >
-                    <template v-else>Menunggu verifikasi</template>
+                    <template v-else>Pending verifikasi</template>
                   </span>
                 </td>
               </tr>
@@ -641,9 +641,9 @@ export default {
     editApprovalOptions() {
       return [
         {id: 0, label: 'Semua'},
-        {id: 1, label: 'Menunggu'},
-        {id: 2, label: 'Disetujui'},
-        {id: 3, label: 'Ditolak'},
+        {id: 1, label: 'Pending'},
+        {id: 2, label: 'Approved'},
+        {id: 3, label: 'Rejected'},
       ];
     },
     // Baris pengajuan edit setelah filter Search indikator + status (frontend-only).
@@ -669,9 +669,8 @@ export default {
       });
     },
     editPendingCount() {
-      return this.filteredEditRows.filter(
-        (r) => r.request_status === 'Menunggu',
-      ).length;
+      return this.filteredEditRows.filter((r) => r.request_status === 'Pending')
+        .length;
     },
     editPages() {
       return Math.ceil(this.filteredEditRows.length / PAGE_SIZE);

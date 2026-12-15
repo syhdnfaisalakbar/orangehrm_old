@@ -11,8 +11,8 @@ require_once __DIR__ . '/_kpi_periode_helper.php';
  * Admin menyetujui / menolak PENG AJUAN EDIT definisi indikator (tab "Edit Definisi"
  * di menu Approval KPI). HANYA admin (user_role_id=1) boleh.
  *   - approve: UPDATE ohrm_kpi_setup (target/bobot/schedule) ke nilai yang diajukan,
- *     lalu tandai request 'Disetujui'.
- *   - reject : WAJIB reason, request 'Ditolak', ohrm_kpi_setup TIDAK diubah.
+ *     lalu tandai request 'Approved'.
+ *   - reject : WAJIB reason, request 'Rejected', ohrm_kpi_setup TIDAK diubah.
  * Terima `ids` (array) ATAU `id` tunggal; kalau duanya, `ids` menang.
  */
 header('Content-Type: application/json');
@@ -87,7 +87,7 @@ try {
         $stGet->execute([':id' => $rid]);
         $req = $stGet->fetch(PDO::FETCH_ASSOC);
         if (!$req) continue;                       // request tak ada
-        if ($req['request_status'] !== 'Menunggu') continue; // sudah diputuskan
+        if ($req['request_status'] !== 'Pending') continue; // sudah diputuskan
 
         if ($decision === 'approve') {
             $stVal->execute([':id' => $rid]);
@@ -147,9 +147,9 @@ try {
                     ':id'       => (int)$req['setup_id'],
                 ]);
             }
-            $stUpdReq->execute([':st' => 'Disetujui', ':by' => $emp, ':rr' => null, ':id' => $rid]);
+            $stUpdReq->execute([':st' => 'Approved', ':by' => $emp, ':rr' => null, ':id' => $rid]);
         } else {
-            $stUpdReq->execute([':st' => 'Ditolak', ':by' => $emp, ':rr' => $reason, ':id' => $rid]);
+            $stUpdReq->execute([':st' => 'Rejected', ':by' => $emp, ':rr' => $reason, ':id' => $rid]);
         }
         $count++;
         $done[] = $rid;
@@ -159,7 +159,7 @@ try {
         echo json_encode(['status'=>'error','message'=>'Tidak ada pengajuan valid yang bisa diputuskan (mungkin sudah diputuskan sebelumnya).']); exit;
     }
 
-    $word = $decision === 'approve' ? 'Disetujui' : 'Ditolak';
+    $word = $decision === 'approve' ? 'Approved' : 'Rejected';
     echo json_encode([
         'status'  => 'success',
         'message' => "$word $count pengajuan edit.",
