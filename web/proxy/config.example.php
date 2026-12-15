@@ -74,4 +74,11 @@ return [
     'google_chat' => [
         'webhook_url' => 'ISI_WEBHOOK_GOOGLE_CHAT',
     ],
+
+    // Web app Google Apps Script (di-deploy dari spreadsheet tujuan) untuk
+    // push data Submit Final KPI: pengaju, divisi, periode, jumlah indikator,
+    // halaman approval. Lihat deploy/apps_script_kpi_submit.gs.
+    'google_sheet' => [
+        'kpi_submit_url' => 'ISI_URL_WEB_APP_APPS_SCRIPT',
+    ],
 ];

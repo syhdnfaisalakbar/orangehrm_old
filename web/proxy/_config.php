@@ -79,4 +79,8 @@
     // Kosong = notifikasi dilewati, tidak menggagalkan request.
     $gchat = (isset($cfg['google_chat']) && is_array($cfg['google_chat'])) ? $cfg['google_chat'] : [];
     $define('GOOGLE_CHAT_WEBHOOK_URL', (string)($gchat['webhook_url'] ?? ''));
+
+    // Google Spreadsheet (Apps Script web app) untuk push ringkasan Submit Final KPI.
+    $gsheet = (isset($cfg['google_sheet']) && is_array($cfg['google_sheet'])) ? $cfg['google_sheet'] : [];
+    $define('GOOGLE_SHEET_KPI_SUBMIT_URL', (string)($gsheet['kpi_submit_url'] ?? ''));
 })();

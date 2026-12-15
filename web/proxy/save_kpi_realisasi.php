@@ -322,6 +322,15 @@ try {
         } catch (Throwable $e) {
             error_log('[kpi-chat] ' . $e->getMessage());
         }
+        // Push ringkasan Submit Final KPI ke Google Spreadsheet (best-effort,
+        // permintaan Pak 2026-12-15): pengaju, divisi, periode, jumlah
+        // indikator diajukan, link halaman approval.
+        require_once __DIR__ . '/_google_sheet.php';
+        try {
+            google_sheet_notify_kpi_submit($pdo, $emp, $chatRows);
+        } catch (Throwable $e) {
+            error_log('[kpi-sheet] ' . $e->getMessage());
+        }
     }
 
     echo json_encode(['status'=>'success','message'=>$msg,'saved'=>$saved,'skippedEmpty'=>$skippedEmpty,'skippedJadwal'=>$skippedJadwal,'errors'=>$errors]);

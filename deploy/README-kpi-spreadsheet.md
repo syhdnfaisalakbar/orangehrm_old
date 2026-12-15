@@ -1,0 +1,49 @@
+# Push "Submit Final KPI" ke Google Spreadsheet
+
+Saat user menekan **Submit Final KPI** di menu Performance → Input Realisasi KPI,
+selain menyimpan data & notifikasi Google Chat, aplikasi mengirim satu baris ke
+spreadsheet:
+
+https://docs.google.com/spreadsheets/d/1KNsHPaAV5SINewA4w1X2zzIDehnVVZySD0SClh1ZSRA/edit?gid=0#gid=0
+
+Kolom yang diisi (baris 1 = header, dibuat otomatis):
+
+| Pengaju | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval |
+|---|---|---|---|---|
+
+Contoh isi: `Syahdan Akbar | QM | November 2026, Desember 2026 | 2 | http://…/performance/approvalKpi`
+
+Satu klik Submit = satu baris (kalau submit 2 bulan sekaligus, periode digabung
+koma dan jumlah = total baris yang diajukan pada klik itu).
+
+## Sekali pasang (di Google, ±2 menit)
+
+1. Buka spreadsheet di atas → menu **Extensions → Apps Script**.
+2. Hapus isi `Code.gs`, tempel seluruh isi `deploy/apps_script_kpi_submit.gs`, simpan.
+3. **Deploy → New deployment → Web app**:
+   - Execute as: **Me**
+   - Who has access: **Anyone**
+   - Deploy → Authorize access (akun pemilik sheet).
+4. Copy **Web app URL** (berakhiran `/exec`).
+5. Tempel ke `web/proxy/config.php` (di folder app yang dipakai Apache):
+
+   ```php
+   'google_sheet' => [
+       'kpi_submit_url' => 'https://script.google.com/macros/s/XXXX/exec',
+   ],
+   ```
+
+   Lokal: `C:\xampp\htdocs\orangehrm\web\proxy\config.php`.
+   Server: `config.php` di server juga (file ini tidak ikut git).
+
+Selesai — tidak ada perubahan di sisi tampilan.
+
+## Catatan
+
+- Best-effort: kalau URL belum diisi / Google error / internet mati, Submit Final
+  KPI tetap sukses; kegagalan hanya masuk `error_log` PHP (`[kpi-sheet] ...`).
+- Kalau sheet belum ada header, Apps Script menulis header di baris 1 (bold, freeze).
+- Kolom Halaman Approval dibuat jadi link yang bisa diklik.
+- Kalau mau uji coba dulu tanpa mengisi sheet asli, arahkan `kpi_submit_url` ke
+  URL lain yang menerima POST JSON.
+- Kode PHP: `web/proxy/_google_sheet.php` (dipanggil dari `save_kpi_realisasi.php`).
