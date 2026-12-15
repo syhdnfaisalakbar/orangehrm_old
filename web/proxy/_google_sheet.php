@@ -73,6 +73,57 @@ function google_sheet_post(array $payload): array
 }
 
 /**
+ * Ringkas daftar periode 'YYYY-MM' jadi teks rentang.
+ *
+ *   ['2026-01','2026-02','2026-03']          -> 'Januari - Maret 2026'
+ *   ['2026-01','2026-11']                    -> 'Januari - November 2026'
+ *   ['2026-12']                              -> 'Desember 2026'
+ *   ['2026-11','2027-02']                    -> 'November 2026 - Februari 2027'
+ *
+ * Nilai yang bukan format 'YYYY-MM' dibiarkan apa adanya (digabung koma).
+ *
+ * @param array $periode daftar periode (unik, sudah diurutkan)
+ */
+function google_sheet_periode_label(array $periode): string
+{
+    $bulan = ['01' => 'Januari', '02' => 'Februari', '03' => 'Maret', '04' => 'April',
+              '05' => 'Mei', '06' => 'Juni', '07' => 'Juli', '08' => 'Agustus',
+              '09' => 'September', '10' => 'Oktober', '11' => 'November', '12' => 'Desember'];
+
+    $ym = [];      // daftar [tahun, bulanAngka, label]
+    $lain = [];    // nilai non YYYY-MM
+    foreach ($periode as $p) {
+        $p = trim((string)$p);
+        if ($p === '') continue;
+        if (preg_match('/^(\d{4})-(\d{2})$/', $p, $m) && isset($bulan[$m[2]])) {
+            $ym[] = [(int)$m[1], (int)$m[2], $bulan[$m[2]]];
+        } else {
+            $lain[] = $p;
+        }
+    }
+    if (empty($ym)) return implode(', ', $lain);
+
+    usort($ym, static function (array $a, array $b): int {
+        return [$a[0], $a[1]] <=> [$b[0], $b[1]];
+    });
+
+    $first = $ym[0];
+    $last = $ym[count($ym) - 1];
+    $awal = $first[2] . ' ' . $first[0];
+    $akhir = $last[2] . ' ' . $last[0];
+
+    if ($awal === $akhir) {
+        $teks = $awal;
+    } elseif ($first[0] === $last[0]) {
+        $teks = $first[2] . ' - ' . $last[2] . ' ' . $first[0];
+    } else {
+        $teks = $awal . ' - ' . $akhir;
+    }
+    if (!empty($lain)) $teks .= ', ' . implode(', ', $lain);
+    return $teks;
+}
+
+/**
  * Push ringkasan Submit Final KPI ke spreadsheet.
  *
  * @param PDO   $pdo  koneksi DB (untuk nama pengaju)
@@ -112,16 +163,10 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
     $periode = array_keys($periode);
     sort($periode);
 
-    // Periode ditulis seperti di Chat ("November 2026"), digabung koma.
-    $bulan = ['01' => 'Januari', '02' => 'Februari', '03' => 'Maret', '04' => 'April',
-              '05' => 'Mei', '06' => 'Juni', '07' => 'Juli', '08' => 'Agustus',
-              '09' => 'September', '10' => 'Oktober', '11' => 'November', '12' => 'Desember'];
-    $periodeLabel = implode(', ', array_map(static function (string $p) use ($bulan): string {
-        if (preg_match('/^(\d{4})-(\d{2})$/', $p, $m)) {
-            return ($bulan[$m[2]] ?? $m[2]) . ' ' . $m[1];
-        }
-        return $p;
-    }, $periode));
+    // Periode diringkas jadi rentang: "Januari - November 2026" (permintaan Pak
+    // 2026-12-15). Satu bulan: "Desember 2026". Lintas tahun:
+    // "November 2026 - Februari 2027".
+    $periodeLabel = google_sheet_periode_label($periode);
 
     $payload = [
         'pengaju'           => $nama,
