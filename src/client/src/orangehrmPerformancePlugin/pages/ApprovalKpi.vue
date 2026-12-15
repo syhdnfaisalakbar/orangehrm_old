@@ -123,10 +123,10 @@
 
         <div v-else class="orangehrm-approval-table-wrap">
           <oxd-text type="subtitle-2" class="orangehrm-count">
-            {{ pendingRows.length }} baris menunggu persetujuan<span
-              v-if="rejectedRows.length"
-            >
-              · {{ rejectedRows.length }} ditolak</span
+            Pending: {{ pendingRows.length }} · Approved:
+            {{ approvedRows.length
+            }}<span v-if="rejectedRows.length">
+              · Rejected: {{ rejectedRows.length }}</span
             >
           </oxd-text>
           <oxd-text
@@ -619,6 +619,9 @@ export default {
     },
     pendingRows() {
       return this.filteredRows.filter((r) => r.approval_status === 'Pending');
+    },
+    approvedRows() {
+      return this.filteredRows.filter((r) => r.approval_status === 'Approved');
     },
     rejectedRows() {
       return this.filteredRows.filter((r) => r.approval_status === 'Rejected');
