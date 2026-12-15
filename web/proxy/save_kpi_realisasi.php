@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/_config.php';
 require_once __DIR__ . '/_kpi_verifikasi_switch.php';
+require_once __DIR__ . '/_kpi_ach_calc.php';
 /**
  * save_kpi_realisasi.php
  *
@@ -53,14 +54,6 @@ if ($submitted && !kpiAchVerifikasiAktif()) {
         'message' => 'Proses verifikasi achievement sedang dinonaktifkan. Gunakan tombol Simpan untuk menyimpan sebagai draft.',
     ]);
     exit;
-}
-
-function computeScore($lower, $target, $real) {
-    if ($real === null || $real === '') return [null, null];
-    $s = $lower ? ($target / ((float)$real ?: 1)) * 100 : ((float)$real / $target) * 100;
-    $s = min(100, (float)$s);
-    $st = $s >= 100 ? 'Biru' : ($s >= 90 ? 'Hijau' : ($s >= 80 ? 'Kuning' : 'Merah'));
-    return [round($s, 2), $st];
 }
 
 /**
@@ -165,24 +158,24 @@ try {
     $isAdmin = $scope['is_admin'];
 
     $upsert = $pdo->prepare(
-        "INSERT INTO ohrm_kpi_realisasi (setup_id, divisi, cabang, periode, realisasi, bukti, skor, status, submitted, approval_status, input_by)
-         VALUES (:setup_id, :divisi, :cabang, :periode, :realisasi, :bukti, :skor, :status, :submitted, :approval_status, :input_by)
+        "INSERT INTO ohrm_kpi_realisasi (setup_id, divisi, cabang, periode, realisasi, sumber_data, kpi_ach, submitted, approval_status, input_by)
+         VALUES (:setup_id, :divisi, :cabang, :periode, :realisasi, :sumber_data, :kpi_ach, :submitted, :approval_status, :input_by)
          ON DUPLICATE KEY UPDATE
             realisasi = VALUES(realisasi),
-            bukti     = IF(VALUES(bukti) IS NULL OR VALUES(bukti) = '', bukti, VALUES(bukti)),
-            skor      = VALUES(skor),
-            status    = VALUES(status),
+            sumber_data = IF(VALUES(sumber_data) IS NULL OR VALUES(sumber_data) = '', sumber_data, VALUES(sumber_data)),
+            kpi_ach   = VALUES(kpi_ach),
             submitted = GREATEST(submitted, VALUES(submitted)),
             approval_status = IF(VALUES(submitted) = 1, 'Menunggu', approval_status),
             -- Pengajuan ulang setelah ditolak: alasan penolakan lama dibersihkan.
             reject_reason = IF(VALUES(submitted) = 1, NULL, reject_reason),
             updated_at = CURRENT_TIMESTAMP"
     );
-    $getSetup = $pdo->prepare("SELECT target, lower_better AS `lower`, divisi, cabang, schedule FROM ohrm_kpi_setup WHERE id = ?");
+    $getSetup = $pdo->prepare("SELECT indikator, rumus, target, bobot, lower_better AS `lower`, divisi, cabang, schedule FROM ohrm_kpi_setup WHERE id = ?");
 
     // History Achievement: pembaca nilai lama + penulis riwayat perubahan.
     $getOld = $pdo->prepare(
-        "SELECT realisasi FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND cabang = ?"
+        "SELECT realisasi, bobot_snap, target_snap FROM ohrm_kpi_realisasi
+          WHERE setup_id = ? AND periode = ? AND cabang = ?"
     );
     $insHist = $pdo->prepare(
         "INSERT INTO ohrm_kpi_realisasi_history
@@ -203,7 +196,9 @@ try {
         $cabang  = trim((string)($row['cabang'] ?? ''));
         $periode = trim((string)($row['periode'] ?? ''));
         $real    = (isset($row['realisasi']) && $row['realisasi'] !== '') ? (float)$row['realisasi'] : null;
-        $bukti   = trim((string)($row['bukti'] ?? ''));
+        // Kolom `bukti` sudah di-rename jadi `sumber_data` (2026-12-15).
+        // Terima dua-duanya supaya request lama tetap jalan.
+        $sumberData = trim((string)($row['sumber_data'] ?? ($row['bukti'] ?? '')));
 
         if ($setupId <= 0 || $divisi === '' || $periode === '') continue;
         if (!preg_match('/^\d{4}-\d{2}$/', $periode)) continue;
@@ -244,21 +239,35 @@ try {
         // Submit hanya untuk baris yang terisi; baris kosong tidak dikunci
         if ($submitted && $real === null) { $skippedEmpty++; continue; }
 
-        list($skor, $status) = computeScore((bool)$s['lower'], (float)$s['target'], $real);
         $approvalStatus = $submitted ? 'Menunggu' : null;
-        // Ambil nilai realisasi lama (sebelum upsert) utk deteksi perubahan.
+        // Ambil baris lama (sebelum upsert) utk deteksi perubahan + snapshot
+        // bobot/target bulan itu (kalau ada, dipakai menghitung kpi_ach).
         $getOld->execute([$setupId, $periode, $cabang]);
-        $oldVal = $getOld->fetchColumn();
-        $oldVal = ($oldVal === false || $oldVal === null) ? null : (float)$oldVal;
+        $old = $getOld->fetch(PDO::FETCH_ASSOC) ?: [];
+        $oldVal = isset($old['realisasi']) && $old['realisasi'] !== null ? (float)$old['realisasi'] : null;
+        $targetEff = (isset($old['target_snap']) && $old['target_snap'] !== null)
+            ? (float)$old['target_snap'] : (float)$s['target'];
+        $bobotEff = (isset($old['bobot_snap']) && $old['bobot_snap'] !== null)
+            ? (float)$old['bobot_snap'] : (float)$s['bobot'];
+        // kpi_ach = poin KPI Achievement bulan itu (pengganti kolom skor/status,
+        // permintaan Pak 2026-12-15) — aturan sama dengan layar (kpiAchOfPopup).
+        $kpiAch = kpiAchValue(
+            (string)$s['indikator'],
+            (string)($s['rumus'] ?? ''),
+            (string)$s['divisi'],
+            (bool)$s['lower'],
+            $targetEff,
+            $bobotEff,
+            $real
+        );
         $upsert->execute([
             ':setup_id' => $setupId,
             ':divisi'   => $divisi,
             ':cabang'   => $cabang,
             ':periode'  => $periode,
             ':realisasi'=> $real,
-            ':bukti'    => $bukti !== '' ? $bukti : null,
-            ':skor'     => $skor,
-            ':status'   => $status,
+            ':sumber_data' => $sumberData !== '' ? $sumberData : null,
+            ':kpi_ach'  => $kpiAch,
             ':submitted'=> $submitted ? 1 : 0,
             ':approval_status' => $approvalStatus,
             ':input_by' => $emp > 0 ? $emp : null,
@@ -285,14 +294,14 @@ try {
             // (lihat update_approval.php yg juga insert tanpa cabang). JANGAN
             // tambahkan cabang di sini -> "Unknown column 'cabang'" saat submit.
             $log = $pdo->prepare("INSERT INTO ohrm_kpi_approval_log
-                (setup_id, divisi, periode, action, realisasi, skor, acted_by, acted_at, note)
-                VALUES (:setup_id, :divisi, :periode, 'submitted', :realisasi, :skor, :acted_by, NOW(), 'Diajukan ke verifikasi')");
+                (setup_id, divisi, periode, action, realisasi, kpi_ach, acted_by, acted_at, note)
+                VALUES (:setup_id, :divisi, :periode, 'submitted', :realisasi, :kpi_ach, :acted_by, NOW(), 'Diajukan ke verifikasi')");
             $log->execute([
                 ':setup_id' => $setupId,
                 ':divisi'   => $divisi,
                 ':periode'  => $periode,
                 ':realisasi'=> $real,
-                ':skor'     => $skor,
+                ':kpi_ach'  => $kpiAch,
                 ':acted_by' => $emp > 0 ? $emp : null,
             ]);
         }

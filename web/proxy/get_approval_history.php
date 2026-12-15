@@ -31,7 +31,7 @@ try {
         echo json_encode(['status'=>'error','message'=>'Format periode tidak valid']); exit;
     }
 
-    $sql = "SELECT l.id, l.action, l.realisasi, l.skor, l.acted_by, l.acted_at, l.note,
+    $sql = "SELECT l.id, l.action, l.realisasi, l.kpi_ach, l.acted_by, l.acted_at, l.note,
                    e.emp_firstname, e.emp_lastname
             FROM ohrm_kpi_approval_log l
             LEFT JOIN hs_hr_employee e ON e.emp_number = l.acted_by
@@ -52,7 +52,7 @@ try {
             'id'          => (int)$r['id'],
             'action'      => $r['action'],
             'realisasi'   => $r['realisasi'] !== null ? (float)$r['realisasi'] : null,
-            'skor'        => $r['skor'] !== null ? (float)$r['skor'] : null,
+            'kpi_ach'     => $r['kpi_ach'] !== null ? (float)$r['kpi_ach'] : null,
             'acted_by'    => $r['acted_by'] !== null ? (int)$r['acted_by'] : null,
             'acted_at'    => $r['acted_at'],
             'note'        => $r['note'],

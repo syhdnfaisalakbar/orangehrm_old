@@ -85,10 +85,10 @@ try {
             submitted = IF(? = 'Ditolak', 0, submitted)
         WHERE id = ?");
     $n = 0;
-    $getRow = $pdo->prepare("SELECT setup_id, divisi, periode, realisasi, skor FROM ohrm_kpi_realisasi WHERE id = ?");
+    $getRow = $pdo->prepare("SELECT setup_id, divisi, periode, realisasi, kpi_ach FROM ohrm_kpi_realisasi WHERE id = ?");
     $log = $pdo->prepare("INSERT INTO ohrm_kpi_approval_log
-        (setup_id, divisi, periode, action, realisasi, skor, acted_by, acted_at, note)
-        VALUES (:setup_id, :divisi, :periode, :action, :realisasi, :skor, :acted_by, NOW(), :note)");
+        (setup_id, divisi, periode, action, realisasi, kpi_ach, acted_by, acted_at, note)
+        VALUES (:setup_id, :divisi, :periode, :action, :realisasi, :kpi_ach, :acted_by, NOW(), :note)");
     foreach ($ids as $id) {
         $getRow->execute([$id]);
         $row = $getRow->fetch(PDO::FETCH_ASSOC);
@@ -101,7 +101,7 @@ try {
                 ':periode'  => (string)$row['periode'],
                 ':action'   => $decision === 'approve' ? 'approved' : 'rejected',
                 ':realisasi'=> $row['realisasi'] !== null ? (float)$row['realisasi'] : null,
-                ':skor'     => $row['skor'] !== null ? (float)$row['skor'] : null,
+                ':kpi_ach'  => $row['kpi_ach'] !== null ? (float)$row['kpi_ach'] : null,
                 ':acted_by' => $emp,
                 ':note'     => $decision === 'reject' ? $reason : 'Disetujui',
             ]);

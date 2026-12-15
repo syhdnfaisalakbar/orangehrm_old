@@ -307,8 +307,8 @@
                 </td>
                 <td>
                   <a
-                    v-if="r.bukti"
-                    :href="r.bukti"
+                    v-if="r.sumber_data"
+                    :href="r.sumber_data"
                     target="_blank"
                     rel="noopener"
                     class="orangehrm-sumber-link"

@@ -27,7 +27,7 @@
  * Proxy get: return cabang (dari setup) + locations[] (dari ohrm_location).
  *
  * Kolom "Sumber Data" (d/h "Bukti") = TEXT INPUT link/URL (mis. Google Drive),
- * v-model r.bukti → disimpan ke ohrm_kpi_realisasi.bukti via save proxy.
+ * v-model r.sumber_data → disimpan ke ohrm_kpi_realisasi.sumber_data via save proxy.
  * Tombol "Buka" muncul kalau terisi (buka link di tab baru). upload_bukti.php
  * & web/uploads/bukti/ TIDAK dipakai lagi di frontend (2026-09-28).
  * Sumber data: web/proxy/get_kpi_realisasi.php & save_kpi_realisasi.php.
@@ -553,7 +553,7 @@
         </div>
         <oxd-divider />
         <oxd-input-field
-          v-model.trim="sumberModal.bukti"
+          v-model.trim="sumberModal.sumber_data"
           :label="'Link Sumber Data'"
           :disabled="sumberModal.locked"
           placeholder="Tempel link (mis. Google Drive)"
@@ -714,11 +714,12 @@
                           type="button"
                           class="orangehrm-sumber-btn"
                           :class="{
-                            'orangehrm-sumber-filled': !!y.months[m].bukti,
+                            'orangehrm-sumber-filled':
+                              !!y.months[m].sumber_data,
                           }"
                           :title="
-                            y.months[m].bukti
-                              ? 'Sumber Data: ' + y.months[m].bukti
+                            y.months[m].sumber_data
+                              ? 'Sumber Data: ' + y.months[m].sumber_data
                               : 'Tempel link Sumber Data'
                           "
                           @click="openSumber(y, m)"
@@ -1096,7 +1097,7 @@ export default {
         year: String(new Date().getFullYear()),
       },
       // Bulan yang diajukan (objek {id,label}) — approval tetap PER BULAN.
-      // Modal Sumber Data per sel bulan: {key, label, bukti, locked}.
+      // Modal Sumber Data per sel bulan: {key, label, sumber_data, locked}.
       sumberModal: null,
       sumberSaving: false,
       // Nama bulan pendek untuk header kolom Jan..Des.
@@ -2484,7 +2485,7 @@ export default {
         yKey: y.key,
         m,
         label: `${y.indikator} — ${MONTH_NAMES[m - 1]} ${this.applied.year}`,
-        bukti: c.bukti || '',
+        sumber_data: c.sumber_data || '',
         locked: this.cellLocked(y, m),
       };
     },
@@ -2501,7 +2502,7 @@ export default {
         return;
       }
       const r = this.rows.find((x) => this.rowKey(x) === s.key);
-      const link = String(s.bukti || '').trim();
+      const link = String(s.sumber_data || '').trim();
       if (!r) {
         this.sumberModal = null;
         return;
@@ -2530,7 +2531,7 @@ export default {
                   cabang: r.cabang || '',
                   periode: r.periode,
                   realisasi: r.realisasi,
-                  bukti: link,
+                  sumber_data: link,
                 },
               ],
             }),
@@ -2538,7 +2539,7 @@ export default {
         );
         const json = await res.json();
         if (json.status === 'success' && Number(json.saved) > 0) {
-          r.bukti = link;
+          r.sumber_data = link;
           this.sumberModal = null;
           await Swal.fire({
             icon: 'success',
@@ -2553,7 +2554,7 @@ export default {
         } else {
           // Server menolak (mis. bulan di luar jadwal) — simpan sementara di
           // tabel supaya tidak hilang, tapi beri tahu Pak bahwa belum masuk DB.
-          r.bukti = link;
+          r.sumber_data = link;
           this.sumberModal = null;
           this.$toast.warning({
             title: 'Belum tersimpan ke server',
@@ -2892,7 +2893,7 @@ export default {
             // tetap disimpan di _origRealisasi untuk deteksi perubahan.
             realisasi: this.fmtAch(r.realisasi),
             _origRealisasi: r.realisasi,
-            _origBukti: r.bukti,
+            _origBukti: r.sumber_data,
           }));
         } else {
           console.error('Server:', json.message);
@@ -2908,7 +2909,7 @@ export default {
     isRowDirty(r) {
       const txt = (v) =>
         v === null || v === undefined ? '' : String(v).trim();
-      if (txt(r.bukti) !== txt(r._origBukti)) return true;
+      if (txt(r.sumber_data) !== txt(r._origBukti)) return true;
       const num = (v) => {
         if (v === null || v === undefined || String(v).trim() === '')
           return null;
@@ -2951,7 +2952,7 @@ export default {
             cabang: r.cabang || '',
             periode: r.periode,
             realisasi: r.realisasi,
-            bukti: r.bukti,
+            sumber_data: r.sumber_data,
           })),
       };
       // Draft perubahan target/bobot hanya ikut untuk indikator yang dicentang.
@@ -3028,7 +3029,7 @@ export default {
             // Tandai nilai terkirim sebagai baseline baru.
             this.rows.forEach((r) => {
               r._origRealisasi = r.realisasi;
-              r._origBukti = r.bukti;
+              r._origBukti = r.sumber_data;
             });
           }
         } else {

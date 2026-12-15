@@ -41,14 +41,6 @@ try {
 
 $emp = isset($_GET['emp']) ? (int)$_GET['emp'] : 0;
 
-function computeScore($lower, $target, $real) {
-    if ($real === null) return [null, null];
-    $s = $lower ? ($target / (($real ?: 1))) * 100 : ($real / $target) * 100;
-    $s = min(100, (float)$s);
-    $st = $s >= 100 ? 'Biru' : ($s >= 90 ? 'Hijau' : ($s >= 80 ? 'Kuning' : 'Merah'));
-    return [round($s, 2), $st];
-}
-
 /**
  * Himpunan scope user non-admin. NULL cabang di mapping => semua cabang ('*').
  * Mengembalikan: is_admin, divisions[], cabang_by_divisi{ divisi: '*' | [cabang,...] }
@@ -178,7 +170,7 @@ try {
          ORDER BY s.id"
     );
     $stmtReal = $pdo->prepare(
-        "SELECT setup_id, COALESCE(cabang,'') AS cabang, realisasi, bukti, skor, status,
+        "SELECT setup_id, COALESCE(cabang,'') AS cabang, realisasi, sumber_data, kpi_ach,
                 submitted, approval_status, bobot_snap, target_snap
          FROM ohrm_kpi_realisasi WHERE setup_id = :setup_id AND periode = :periode"
     );
@@ -233,7 +225,7 @@ try {
                 $ids = array_column($setups, 'setup_id');
                 $in = implode(',', array_fill(0, count($ids), '?'));
                 $par = array_merge($ids, [$periode]);
-                $st = $pdo->prepare("SELECT setup_id, COALESCE(cabang,'') AS cabang, realisasi, bukti, skor, status, submitted, approval_status,
+                $st = $pdo->prepare("SELECT setup_id, COALESCE(cabang,'') AS cabang, realisasi, sumber_data, kpi_ach, submitted, approval_status,
                                             bobot_snap, target_snap
                                      FROM ohrm_kpi_realisasi WHERE setup_id IN ($in) AND periode = ?");
                 $st->execute($par);
@@ -291,9 +283,8 @@ try {
                 foreach ($cabList as $cab) {
                     $rr = $realMap[$sid][$cab] ?? null;
                     $real = $rr['realisasi'] ?? null;
-                    $skor = $rr['skor'] ?? null;
-                    $stat = $rr['status'] ?? null;
-                    if ($real === null) { $skor = null; $stat = null; }
+                    $kpiAch = $rr['kpi_ach'] ?? null;
+                    if ($real === null) { $kpiAch = null; }
                     $rows[] = [
                         'divisi'      => $dept,
                         'cabang'      => $cab,
@@ -314,9 +305,10 @@ try {
                         'schedule'    => $row['schedule'],
                         'lower'       => (bool)$row['lower'],
                         'realisasi'   => $real !== null ? (float)$real : null,
-                        'bukti'       => $rr['bukti'] ?? null,
-                        'skor'        => $skor !== null ? (float)$skor : null,
-                        'status'      => $stat,
+                        // sumber_data = link Sumber Data per bulan (dulu `bukti`);
+                        // kpi_ach = poin KPI Achievement bulan itu (dulu `skor`).
+                        'sumber_data' => $rr['sumber_data'] ?? null,
+                        'kpi_ach'     => $kpiAch !== null ? (float)$kpiAch : null,
                         'submitted'   => (int)($rr['submitted'] ?? 0),
                         'approval_status' => $rr['approval_status'] ?? null,
                         'edit_pending' => (bool)$row['edit_pending'],

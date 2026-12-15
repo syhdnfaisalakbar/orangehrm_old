@@ -171,7 +171,7 @@
                 <th style="width: 7%">Cabang</th>
                 <th style="width: 7%">Periode</th>
                 <th style="width: 8%">Achievement</th>
-                <th style="width: 7%">Skor</th>
+                <th style="width: 7%">KPI Ach</th>
                 <th style="width: 10%">Penginput</th>
                 <th style="width: 10%">Status</th>
                 <th style="width: 8%">Sumber Data</th>
@@ -197,7 +197,7 @@
                 <td>{{ r.periode }}</td>
                 <td class="orangehrm-num">{{ r.realisasi ?? '—' }}</td>
                 <td class="orangehrm-num" :class="scoreClass(r)">
-                  <span>{{ r.skor ?? '—' }}</span>
+                  <span>{{ r.kpi_ach ?? '—' }}</span>
                 </td>
                 <td>{{ r.inputer_name || '—' }}</td>
                 <td>
@@ -210,8 +210,8 @@
                 </td>
                 <td>
                   <a
-                    v-if="r.bukti"
-                    :href="r.bukti"
+                    v-if="r.sumber_data"
+                    :href="r.sumber_data"
                     target="_blank"
                     rel="noopener"
                     class="orangehrm-link"
@@ -470,8 +470,8 @@
               <span v-if="en.realisasi !== null"
                 >Achievement: <b>{{ en.realisasi }}</b></span
               >
-              <span v-if="en.skor !== null">
-                · Skor: <b>{{ en.skor }}</b></span
+              <span v-if="en.kpi_ach !== null">
+                · KPI Ach: <b>{{ en.kpi_ach }}</b></span
               >
               <span v-if="en.actor_name">
                 · Oleh: <b>{{ en.actor_name }}</b></span
@@ -961,10 +961,14 @@ export default {
       };
     },
     scoreClass(r) {
-      if (r.skor === null || r.skor === undefined) return '';
-      if (r.skor >= 100) return 'orangehrm-score-blue';
-      if (r.skor >= 90) return 'orangehrm-score-green';
-      if (r.skor >= 80) return 'orangehrm-score-yellow';
+      // Warna dinilai dari persentase pencapaian = kpi_ach / bobot x 100
+      // (kpi_ach = poin KPI Achievement bulan itu, pengganti kolom skor).
+      if (r.kpi_ach === null || r.kpi_ach === undefined) return '';
+      const bobot = Number(r.bobot) || 0;
+      const pct = bobot > 0 ? (Number(r.kpi_ach) / bobot) * 100 : 0;
+      if (pct >= 100) return 'orangehrm-score-blue';
+      if (pct >= 90) return 'orangehrm-score-green';
+      if (pct >= 80) return 'orangehrm-score-yellow';
       return 'orangehrm-score-red';
     },
     approvalClass(s) {
