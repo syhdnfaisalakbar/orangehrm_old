@@ -31,10 +31,12 @@
 
       <!-- Tab: Realisasi | Edit Indikator -->
       <div class="orangehrm-tabs">
+        <!-- Tab Realisasi DIBUKA kembali (permintaan Pak 2026-12-15) untuk
+             role BOD (kpiIsFullScope: Admin + BOD). Sebelumnya tombol ini
+             di-disable permanen di template. -->
         <button
           type="button"
-          disabled
-          class="orangehrm-tab is-disabled"
+          class="orangehrm-tab"
           :class="{'is-active': activeTab === 'realisasi'}"
           @click="switchTab('realisasi')"
         >
@@ -978,9 +980,13 @@ export default {
       return '';
     },
     switchTab(mode) {
-      if (mode === 'realisasi') return; // tab Realisasi di-disable
+      // Tab Realisasi DIBUKA kembali (permintaan Pak 2026-12-15) untuk role
+      // BOD / full-scope (Admin + BOD). Sebelumnya fungsi ini meng-return
+      // lebih awal sehingga tab tidak pernah bisa dibuka walau tombolnya
+      // tidak disabled.
       this.activeTab = mode;
       if (mode === 'edit') this.fetchEditRequests();
+      else this.fetchData();
     },
     async fetchEditRequests() {
       this.editLoading = true;
