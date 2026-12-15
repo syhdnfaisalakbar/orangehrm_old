@@ -123,7 +123,11 @@
 
         <div v-else class="orangehrm-approval-table-wrap">
           <oxd-text type="subtitle-2" class="orangehrm-count">
-            {{ filteredRows.length }} baris menunggu persetujuan
+            {{ pendingRows.length }} baris menunggu persetujuan<span
+              v-if="rejectedRows.length"
+            >
+              · {{ rejectedRows.length }} ditolak</span
+            >
           </oxd-text>
           <oxd-text
             v-if="!verifikasiEnabled"
@@ -615,6 +619,9 @@ export default {
     },
     pendingRows() {
       return this.filteredRows.filter((r) => r.approval_status === 'Menunggu');
+    },
+    rejectedRows() {
+      return this.filteredRows.filter((r) => r.approval_status === 'Ditolak');
     },
     realisasiPages() {
       return Math.ceil(this.filteredRows.length / PAGE_SIZE);

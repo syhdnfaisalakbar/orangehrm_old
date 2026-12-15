@@ -61,7 +61,10 @@ try {
     $rows = [];
     if (count($divisions) > 0) {
         $in = implode(',', array_fill(0, count($divisions), '?'));
-        $where = "r.submitted = 1 AND r.divisi IN ($in)";
+        // Baris DITOLAK ikut dikirim (permintaan Pak 2026-12-15) supaya tampil
+        // read-only dengan badge merah + alasan, walau submitted-nya direset 0
+        // agar bulan itu bisa dikoreksi lalu diajukan ulang.
+        $where = "(r.submitted = 1 OR r.approval_status = 'Ditolak') AND r.divisi IN ($in)";
         $params = $divisions;
         if ($filterCabang) {
             // force cabang sesuai mapping
