@@ -18,8 +18,8 @@
  *        'google_sheet' => ['kpi_submit_url' => 'URL_DI_SINI'],
  *
  * Data yang dikirim OrangeHRM (JSON POST):
- *   { action: 'append' | 'update_status', pengaju, email, divisi, periode,
- *     jumlah_indikator, halaman_approval, status_approval, approved_by }
+ *   { action: 'append' | 'update_status', id_pengajuan, pengaju, email, divisi,
+ *     periode, jumlah_indikator, halaman_approval, status_approval, approved_by }
  *   - Submit Final KPI   : action 'append'        status_approval 'Waiting'
  *   - Approve / Reject   : action 'update_status' status_approval
  *                          'Approved' / 'Rejected' + approved_by (nama approver)
@@ -27,12 +27,14 @@
  * Kolom: script mencocokkan kolom berdasarkan NAMA HEADER di baris 1 (urutan
  * bebas). Header yang belum ada ditambahkan otomatis di ujung kanan.
  * Header standar: Pengaju | Email | Divisi | Periode |
- *   Jumlah Indikator Diajukan | Halaman Approval | status_approval | approved_by
+ *   Jumlah Indikator Diajukan | Halaman Approval | status_approval | approved_by |
+ *   id_pengajuan
  *
- * update_status mencari baris (dari bawah) yang cocok Pengaju + Divisi +
- * Periode dan status_approval-nya masih kosong/'Waiting' (dulu 'Pending'), lalu mengganti
- * statusnya. Kalau tidak ketemu, dicoba cocok Pengaju + Divisi saja; kalau
- * tetap tidak ada, baris baru ditambahkan supaya informasi tidak hilang.
+ * update_status mencocokkan baris lewat **id_pengajuan** (submit_batch, unik per
+ * Submit Final KPI). Kalau id kosong / baris lama belum punya id, fallback ke
+ * Pengaju + Divisi + Periode -> Pengaju + Periode -> Pengaju + Divisi dengan
+ * status_approval masih kosong/'Waiting' (dulu 'Pending'). Kalau tetap tidak
+ * ada, baris baru ditambahkan supaya informasi tidak hilang.
  */
 
 // Kosongkan = pakai sheet pertama (gid=0). Isi nama sheet kalau mau sheet lain.
@@ -47,6 +49,7 @@ const HEADERS = [
   'Halaman Approval',
   'status_approval',
   'approved_by',
+  'id_pengajuan',
 ];
 
 function doPost(e) {
@@ -100,16 +103,27 @@ function doPost(e) {
       const iD = idxOf('Divisi');
       const iPer = idxOf('Periode');
       const iS = idxOf('status_approval');
+      const iId = idxOf('id_pengajuan');
       const lastRow = sh.getLastRow();
       if (lastRow >= 2 && iS >= 0) {
         const rows = sh.getRange(2, 1, lastRow - 1, headers.length).getValues();
         const wantP = norm(data.pengaju);
         const wantD = norm(data.divisi);
         const wantPer = norm(data.periode);
+        const wantId = norm(data.id_pengajuan);
 
         let hit = -1;
-        // 1) cocok lengkap: Pengaju + Divisi + Periode, status masih terbuka.
-        if (iP >= 0 && iD >= 0 && iPer >= 0) {
+        // 0) UTAMA: cocok id_pengajuan (unik per Submit Final KPI).
+        if (wantId !== '' && iId >= 0) {
+          for (let i = rows.length - 1; i >= 0; i--) {
+            if (norm(rows[i][iId]) === wantId) {
+              hit = i;
+              break;
+            }
+          }
+        }
+        // 1) fallback baris lama tanpa id: Pengaju + Divisi + Periode.
+        if (hit < 0 && iP >= 0 && iD >= 0 && iPer >= 0) {
           for (let i = rows.length - 1; i >= 0; i--) {
             if (
               norm(rows[i][iP]) === wantP &&
@@ -176,6 +190,7 @@ function doPost(e) {
       'Halaman Approval': data.halaman_approval || '',
       'status_approval': data.status_approval || 'Waiting',
       'approved_by': data.approved_by || '',
+      'id_pengajuan': data.id_pengajuan || '',
     };
 
     // Susun nilai sesuai urutan kolom aktual di sheet (nama header, bukan posisi).

@@ -10,8 +10,8 @@ Kolom yang diisi (baris 1 = header, dibuat otomatis). Script mencocokkan kolom
 berdasarkan NAMA HEADER, jadi urutan kolom bebas dan header baru (mis. Email)
 ditambahkan otomatis di ujung kanan:
 
-| Pengaju | Email | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval | status_approval | approved_by |
-|---|---|---|---|---|---|---|---|
+| Pengaju | Email | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval | status_approval | approved_by | id_pengajuan |
+|---|---|---|---|---|---|---|---|---|
 
 Contoh isi: `Syahdan Akbar | syahdan.faisal@aditya.co.id | QM | Januari - November 2026 | 2 | http://…/performance/approvalKpi`
 
@@ -23,8 +23,9 @@ Kolom `status_approval` & `approved_by`:
 - Approve / Reject di tab Approval (role BOD/admin) -> baris pengajuan yang sama
   di-update: `status_approval` jadi `Approved` / `Rejected`, dan `approved_by`
   diisi nama user yang klik Approve/Reject (permintaan Pak 2026-12-16).
-  Tidak menambah baris baru; pencocokan: Pengaju+Divisi+Periode -> Pengaju+Periode
-  -> Pengaju+Divisi (status masih Waiting/kosong).
+  Tidak menambah baris baru; pencocokan UTAMA lewat `id_pengajuan` (submit_batch
+  unik per Submit Final KPI; diisi otomatis saat submit). Baris lama tanpa id:
+  fallback Pengaju+Divisi+Periode -> Pengaju+Periode -> Pengaju+Divisi.
 - Kalau kolom `approved_by` belum ada di sheet, Apps Script menambahkannya
   otomatis di kanan header saat request pertama masuk.
 - Script versi ini wajib di-paste ulang + Deploy "New version" (URL /exec tetap).

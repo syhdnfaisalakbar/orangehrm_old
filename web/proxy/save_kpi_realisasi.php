@@ -341,7 +341,7 @@ try {
         // indikator diajukan, link halaman approval.
         require_once __DIR__ . '/_google_sheet.php';
         try {
-            google_sheet_notify_kpi_submit($pdo, $emp, $chatRows);
+            google_sheet_notify_kpi_submit($pdo, $emp, $chatRows, (string)$submitBatch);
         } catch (Throwable $e) {
             error_log('[kpi-sheet] ' . $e->getMessage());
         }

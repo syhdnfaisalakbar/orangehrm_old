@@ -164,10 +164,11 @@ function google_sheet_emp_identity(PDO $pdo, int $emp): array
  *
  * @param PDO   $pdo  koneksi DB (untuk nama pengaju)
  * @param int   $emp  emp_number pengaju
- * @param array $rows baris yang berhasil disubmit (butuh `divisi`, `periode`)
+ * @param array  $rows  baris yang berhasil disubmit (butuh `divisi`, `periode`)
+ * @param string $batch submit_batch (id pengajuan; jadi kolom id_pengajuan di sheet)
  * @return bool true kalau terkirim
  */
-function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
+function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows, string $batch = ''): bool
 {
     if (empty($rows)) return false;
     if (!google_sheet_is_configured()) return false;
@@ -204,6 +205,10 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
         'jumlah_indikator'  => $jumlahIndikator,
         'halaman_approval'  => google_chat_app_url('performance/approvalKpi'),
         'status_approval'   => 'Waiting',
+        // ID pengajuan = submit_batch (unik per Submit Final KPI). Dipakai
+        // Apps Script untuk mencocokkan baris saat approve/reject (request Pak
+        // 2026-12-16: pencocokan cukup pakai id).
+        'id_pengajuan'      => $batch,
     ];
 
     $res = google_sheet_post($payload);
@@ -236,6 +241,7 @@ function google_sheet_update_status(PDO $pdo, array $groups): int
         $periode = trim((string)($g['periode'] ?? ''));
         $status = trim((string)($g['status'] ?? ''));
         $approvedBy = trim((string)($g['approved_by'] ?? ''));
+        $idPengajuan = trim((string)($g['id_pengajuan'] ?? ''));
         if ($status === '') continue;
 
         if (!isset($cache[$emp])) $cache[$emp] = google_sheet_emp_identity($pdo, $emp);
@@ -249,6 +255,7 @@ function google_sheet_update_status(PDO $pdo, array $groups): int
             'periode'          => $periode,
             'status_approval'  => $status,
             'approved_by'      => $approvedBy,
+            'id_pengajuan'     => $idPengajuan,
             'halaman_approval' => google_chat_app_url('performance/approvalKpi'),
         ];
         $res = google_sheet_post($payload);
@@ -355,10 +362,12 @@ function google_sheet_sync_approval(PDO $pdo, int $approverEmp, array $ids, stri
             $periode = array_keys($periode);
             sort($periode);
             $groups[] = [
-                'emp'         => (int)$empP,
-                'divisi'      => implode(', ', array_keys($divisi)),
-                'periode'     => google_sheet_periode_label($periode),
-                'status'      => $status,
+                'emp'          => (int)$empP,
+                'divisi'       => implode(', ', array_keys($divisi)),
+                'periode'      => google_sheet_periode_label($periode),
+                'status'       => $status,
+                // ID pengajuan (submit_batch) -> Apps Script cocokkan baris lewat id.
+                'id_pengajuan' => (string)$sb,
             ];
         }
     }
