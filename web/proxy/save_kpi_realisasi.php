@@ -157,9 +157,14 @@ try {
     $scope = kpiScope($pdo, $emp);
     $isAdmin = $scope['is_admin'];
 
+    // ID batch Submit Final KPI: satu nilai untuk semua baris dalam satu kali
+    // submit (dipakai tab Approval untuk mengelompokkan pengajuan: requester,
+    // divisi, periode, jumlah indikator, status). Permintaan Pak 2026-12-16.
+    $submitBatch = $submitted ? ('K' . date('YmdHis') . '-' . strtoupper(bin2hex(random_bytes(2)))) : null;
+
     $upsert = $pdo->prepare(
-        "INSERT INTO ohrm_kpi_realisasi (setup_id, divisi, cabang, periode, realisasi, sumber_data, kpi_ach, submitted, approval_status, input_by)
-         VALUES (:setup_id, :divisi, :cabang, :periode, :realisasi, :sumber_data, :kpi_ach, :submitted, :approval_status, :input_by)
+        "INSERT INTO ohrm_kpi_realisasi (setup_id, divisi, cabang, periode, realisasi, sumber_data, kpi_ach, submitted, approval_status, submit_batch, input_by)
+         VALUES (:setup_id, :divisi, :cabang, :periode, :realisasi, :sumber_data, :kpi_ach, :submitted, :approval_status, :submit_batch, :input_by)
          ON DUPLICATE KEY UPDATE
             realisasi = VALUES(realisasi),
             sumber_data = IF(VALUES(sumber_data) IS NULL OR VALUES(sumber_data) = '', sumber_data, VALUES(sumber_data)),
@@ -168,6 +173,7 @@ try {
             approval_status = IF(VALUES(submitted) = 1, 'Pending', approval_status),
             -- Pengajuan ulang setelah ditolak: alasan penolakan lama dibersihkan.
             reject_reason = IF(VALUES(submitted) = 1, NULL, reject_reason),
+            submit_batch = IF(VALUES(submitted) = 1, VALUES(submit_batch), submit_batch),
             updated_at = CURRENT_TIMESTAMP"
     );
     $getSetup = $pdo->prepare("SELECT indikator, rumus, target, bobot, lower_better AS `lower`, divisi, cabang, schedule FROM ohrm_kpi_setup WHERE id = ?");
@@ -271,6 +277,7 @@ try {
             ':kpi_ach'  => $kpiAch,
             ':submitted'=> $submitted ? 1 : 0,
             ':approval_status' => $approvalStatus,
+            ':submit_batch' => $submitBatch,
             ':input_by' => $emp > 0 ? $emp : null,
         ]);
         $saved++;

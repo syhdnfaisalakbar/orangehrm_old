@@ -81,22 +81,53 @@ try {
             if (count($cnd) > 0) $where .= " AND (" . implode(' OR ', $cnd) . ")";
             else $where .= " AND 1=0";
         }
+        // Batch pengajuan (permintaan Pak 2026-12-16): tabel Realisasi kini
+        // dikelompokkan per Submit Final KPI. Batch diambil dari log
+        // ohrm_kpi_approval_log action='submitted' terakhir untuk
+        // (setup_id, divisi, periode): acted_at + acted_by (pengaju).
         $q = "SELECT r.id, r.setup_id, r.divisi, r.cabang, r.periode,
                      s.indikator, s.target, s.satuan, s.bobot, s.schedule,
                      s.lower_better AS `lower`, s.aktif,
                      r.realisasi, r.sumber_data, r.kpi_ach, r.submitted,
                      r.approval_status, r.approved_by, r.approved_at, r.reject_reason,
-                     r.input_by,
-                     e.emp_firstname, e.emp_lastname
+                     r.input_by, r.updated_at, r.submit_batch,
+                     e.emp_firstname, e.emp_lastname,
+                     lg.acted_at AS batch_at, lg.acted_by AS batch_by,
+                     e2.emp_firstname AS req_first, e2.emp_lastname AS req_last
               FROM ohrm_kpi_realisasi r
               JOIN ohrm_kpi_setup s ON s.id = r.setup_id
               LEFT JOIN hs_hr_employee e ON e.emp_number = r.input_by
+              LEFT JOIN ohrm_kpi_approval_log lg ON lg.id = (
+                  SELECT lg2.id FROM ohrm_kpi_approval_log lg2
+                  WHERE lg2.action = 'submitted'
+                    AND lg2.setup_id = r.setup_id
+                    AND lg2.divisi = r.divisi
+                    AND lg2.periode = r.periode
+                  ORDER BY lg2.id DESC LIMIT 1
+              )
+              LEFT JOIN hs_hr_employee e2 ON e2.emp_number = COALESCE(lg.acted_by, r.input_by)
               WHERE $where
               ORDER BY r.approval_status = 'Pending' DESC, r.periode DESC, r.divisi, r.id";
         $st = $pdo->prepare($q);
         $st->execute($params);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $inputer = trim(($row['emp_firstname'] ?? '') . ' ' . ($row['emp_lastname'] ?? ''));
+            // Pengaju = acted_by di log submit (fallback input_by = penginput).
+            $reqId = $row['batch_by'] !== null ? (int)$row['batch_by']
+                   : ($row['input_by'] !== null ? (int)$row['input_by'] : null);
+            $reqName = trim(($row['req_first'] ?? '') . ' ' . ($row['req_last'] ?? ''));
+            if ($reqName === '') $reqName = $inputer;
+            $divKey = trim((string)$row['divisi']);
+            $sb = trim((string)($row['submit_batch'] ?? ''));
+            if ($sb !== '') {
+                $batchKey = 's|' . $sb . '|' . (int)$reqId . '|' . $divKey;
+            } elseif ($row['batch_at'] !== null && $row['batch_at'] !== '') {
+                // Fallback baris lama tanpa submit_batch: pakai log submit.
+                $batchKey = 'b|' . $row['batch_at'] . '|' . (int)$reqId . '|' . $divKey;
+            } else {
+                // Fallback terakhir: kelompokkan per updated_at.
+                $batchKey = 'u|' . (string)$row['updated_at'] . '|' . (int)$reqId . '|' . $divKey;
+            }
             $rows[] = [
                 'id'              => (int)$row['id'],
                 'setup_id'        => (int)$row['setup_id'],
@@ -119,6 +150,10 @@ try {
                 'reject_reason'   => $row['reject_reason'],
                 'input_by'        => $row['input_by'] !== null ? (int)$row['input_by'] : null,
                 'inputer_name'    => $inputer,
+                'batch_key'       => $batchKey,
+                'batch_at'        => $row['batch_at'],
+                'requester_id'    => $reqId,
+                'requester_name'  => $reqName,
             ];
         }
     }

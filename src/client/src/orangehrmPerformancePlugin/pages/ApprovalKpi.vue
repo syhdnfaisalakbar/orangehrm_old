@@ -117,16 +117,16 @@
           <oxd-text type="subtitle-2">Memuat data...</oxd-text>
         </div>
 
-        <div v-else-if="!filteredRows.length" class="orangehrm-empty">
+        <div v-else-if="!filteredGroups.length" class="orangehrm-empty">
           <oxd-text type="subtitle-2">Tidak ada data approval.</oxd-text>
         </div>
 
         <div v-else class="orangehrm-approval-table-wrap">
           <oxd-text type="subtitle-2" class="orangehrm-count">
-            Pending: {{ pendingRows.length }} · Approved:
-            {{ approvedRows.length
-            }}<span v-if="rejectedRows.length">
-              · Rejected: {{ rejectedRows.length }}</span
+            Pending: {{ pendingGroups.length }} · Approved:
+            {{ approvedGroups.length
+            }}<span v-if="rejectedGroups.length">
+              · Rejected: {{ rejectedGroups.length }}</span
             >
           </oxd-text>
           <oxd-text
@@ -143,7 +143,10 @@
             class="orangehrm-bulk-actions"
           >
             <oxd-text type="subtitle-2" class="orangehrm-bulk-info"
-              >{{ selectedIds.length }} dipilih</oxd-text
+              >{{ selectedGroupCount }} pengajuan dipilih ({{
+                selectedIds.length
+              }}
+              indikator/bulan)</oxd-text
             >
             <oxd-button
               display-type="success"
@@ -168,110 +171,107 @@
                     type="checkbox"
                     class="oxd-input"
                     :checked="isAllPendingChecked"
-                    :disabled="!pendingRowsPage.length"
+                    :disabled="!pendingGroupsPage.length"
                     @change="toggleSelectAll"
                   />
                 </th>
-                <th style="width: 22%">Indikator</th>
-                <th style="width: 9%">Divisi</th>
-                <th style="width: 7%">Cabang</th>
-                <th style="width: 7%">Periode</th>
-                <th style="width: 8%">Achievement</th>
-                <th style="width: 7%">KPI Ach</th>
-                <th style="width: 10%">Penginput</th>
-                <th style="width: 10%">Status</th>
-                <th style="width: 8%">Sumber Data</th>
-                <th style="width: 8%">Aksi</th>
+                <th style="width: 4%"></th>
+                <th style="width: 20%">Requester</th>
+                <th style="width: 12%">Divisi</th>
+                <th style="width: 18%">Periode</th>
+                <th style="width: 20%">Jumlah Indikator Diajukan</th>
+                <th style="width: 12%">Status</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in paginatedRows" :key="r.id">
-                <td class="orangehrm-check-cell">
-                  <input
-                    v-if="r.approval_status === 'Pending'"
-                    type="checkbox"
-                    class="oxd-input"
-                    :checked="selectedIds.includes(r.id)"
-                    @change="toggleSelect(r.id)"
-                  />
-                </td>
-                <td class="orangehrm-indikator">{{ r.indikator }}</td>
-                <td>
-                  <span class="orangehrm-divisi-badge">{{ r.divisi }}</span>
-                </td>
-                <td>{{ r.cabang || 'HO' }}</td>
-                <td>{{ r.periode }}</td>
-                <td class="orangehrm-num">{{ r.realisasi ?? '—' }}</td>
-                <td class="orangehrm-num" :class="scoreClass(r)">
-                  <span>{{ r.kpi_ach ?? '—' }}</span>
-                </td>
-                <td>{{ r.inputer_name || '—' }}</td>
-                <td>
-                  <span
-                    class="orangehrm-status-badge"
-                    :class="approvalClass(r.approval_status)"
-                  >
-                    {{ r.approval_status || 'Belum diajukan' }}
-                  </span>
-                </td>
-                <td>
-                  <a
-                    v-if="r.sumber_data"
-                    :href="r.sumber_data"
-                    target="_blank"
-                    rel="noopener"
-                    class="orangehrm-link"
-                  >
-                    Buka
-                  </a>
-                  <span v-else>—</span>
-                </td>
-                <td>
-                  <oxd-icon-button
-                    :with-container="false"
-                    name="clock"
-                    :title="'Riwayat Approval'"
-                    class="orangehrm-btn-history"
-                    @click="openHistory(r)"
-                  />
-                  <template
-                    v-if="
-                      isAdmin &&
-                      verifikasiEnabled &&
-                      r.approval_status === 'Pending'
-                    "
-                  >
-                    <oxd-icon-button
-                      :with-container="false"
-                      name="checkmark"
-                      :title="'Approve'"
-                      class="orangehrm-btn-approve"
-                      @click="approve(r)"
+              <template v-for="g in paginatedGroups" :key="g.key">
+                <tr>
+                  <td class="orangehrm-check-cell">
+                    <input
+                      v-if="g.status === 'Pending'"
+                      type="checkbox"
+                      class="oxd-input"
+                      :checked="isGroupChecked(g)"
+                      @change="toggleGroup(g)"
                     />
-                    <oxd-icon-button
-                      :with-container="false"
-                      name="close"
-                      :title="'Reject'"
-                      class="orangehrm-btn-reject"
-                      @click="reject(r)"
-                    />
-                  </template>
-                  <oxd-text v-else type="subtitle-2" class="orangehrm-done">
-                    <template v-if="r.approval_status === 'Approved'"
-                      >✓ Approved</template
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      class="orangehrm-expand-btn"
+                      :title="'Detail indikator'"
+                      @click="toggleExpand(g.key)"
                     >
-                    <template v-else-if="r.approval_status === 'Rejected'">
-                      ✕ Rejected
-                      <div v-if="r.reject_reason" class="orangehrm-reason">
-                        {{ r.reject_reason }}
-                      </div>
-                    </template>
-                    <template v-else-if="r.approval_status === 'Pending'"
-                      >Pending</template
+                      {{ isExpanded(g.key) ? '▾' : '▸' }}
+                    </button>
+                  </td>
+                  <td class="orangehrm-indikator">{{ g.requester }}</td>
+                  <td>
+                    <span class="orangehrm-divisi-badge">{{ g.divisi }}</span>
+                  </td>
+                  <td>{{ g.periodeLabel }}</td>
+                  <td class="orangehrm-num">{{ g.jumlahIndikator }}</td>
+                  <td>
+                    <span
+                      class="orangehrm-status-badge"
+                      :class="approvalClass(g.status)"
                     >
-                  </oxd-text>
-                </td>
-              </tr>
+                      {{ g.status || 'Belum diajukan' }}
+                    </span>
+                  </td>
+                </tr>
+                <tr v-if="isExpanded(g.key)" class="orangehrm-detail-row">
+                  <td colspan="7">
+                    <table class="orangehrm-detail-table">
+                      <thead>
+                        <tr>
+                          <th>Indikator</th>
+                          <th>Periode</th>
+                          <th>Cabang</th>
+                          <th>Achievement</th>
+                          <th>KPI Ach</th>
+                          <th>Sumber Data</th>
+                          <th style="width: 60px">Riwayat</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="d in g.details" :key="d.id">
+                          <td>{{ d.indikator }}</td>
+                          <td>{{ d.periode }}</td>
+                          <td>{{ d.cabang || 'HO' }}</td>
+                          <td class="orangehrm-num">
+                            {{ d.realisasi ?? '—' }}
+                          </td>
+                          <td class="orangehrm-num" :class="scoreClass(d)">
+                            <span>{{ d.kpi_ach ?? '—' }}</span>
+                          </td>
+                          <td>
+                            <a
+                              v-if="d.sumber_data"
+                              :href="d.sumber_data"
+                              target="_blank"
+                              rel="noopener"
+                              class="orangehrm-link"
+                            >
+                              Buka
+                            </a>
+                            <span v-else>—</span>
+                          </td>
+                          <td>
+                            <oxd-icon-button
+                              :with-container="false"
+                              name="clock"
+                              :title="'Riwayat Approval'"
+                              class="orangehrm-btn-history"
+                              @click="openHistory(d)"
+                            />
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </template>
             </tbody>
           </table>
 
@@ -534,6 +534,8 @@ export default {
       divisions: [],
       rows: [],
       selectedIds: [],
+      // Key grup pengajuan yang detailnya sedang dibuka (expand).
+      expandedKeys: [],
       showHistory: false,
       historyRow: null,
       historyLoading: false,
@@ -587,7 +589,63 @@ export default {
         ...list.map((p, i) => ({id: i + 1, label: p})),
       ];
     },
-    filteredRows() {
+    // ---- Grup pengajuan (permintaan Pak 2026-12-16): satu baris tabel = satu
+    // kali Submit Final KPI (batch_key dari server) berisi Requester, Divisi,
+    // Periode, Jumlah Indikator Diajukan, Status. Detail per indikator dibuka
+    // lewat tombol expand.
+    allGroups() {
+      const map = new Map();
+      for (const r of this.rows) {
+        const key = r.batch_key || `r-${r.id}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            key,
+            divisi: r.divisi || '',
+            requester: r.requester_name || r.inputer_name || '—',
+            batchAt: r.batch_at || '',
+            rows: [],
+          });
+        }
+        map.get(key).rows.push(r);
+      }
+      const groups = [];
+      for (const g of map.values()) {
+        const sts = g.rows.map((r) => r.approval_status || '');
+        let status = '';
+        if (sts.some((x) => x === 'Pending')) status = 'Pending';
+        else if (sts.some((x) => x === 'Rejected')) status = 'Rejected';
+        else if (sts.length && sts.every((x) => x === 'Approved')) {
+          status = 'Approved';
+        } else status = sts.find((x) => x) || '';
+        const setupIds = new Set(g.rows.map((r) => r.setup_id));
+        const periods = Array.from(
+          new Set(g.rows.map((r) => r.periode).filter(Boolean)),
+        ).sort();
+        groups.push({
+          key: g.key,
+          divisi: g.divisi,
+          requester: g.requester,
+          batchAt: g.batchAt,
+          status,
+          rows: g.rows,
+          details: g.rows,
+          pendingIds: g.rows
+            .filter((r) => r.approval_status === 'Pending')
+            .map((r) => r.id),
+          jumlahIndikator: setupIds.size,
+          periodeLabel: this.rangePeriodeLabel(periods),
+        });
+      }
+      // Pending dulu, lalu pengajuan terbaru.
+      groups.sort((a, b) => {
+        const pa = a.status === 'Pending' ? 0 : 1;
+        const pb = b.status === 'Pending' ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return String(b.batchAt).localeCompare(String(a.batchAt));
+      });
+      return groups;
+    },
+    filteredGroups() {
       const div =
         this.applied.division?.label !== 'Semua'
           ? this.applied.division.label
@@ -603,39 +661,65 @@ export default {
       const ind = String(this.applied.indikator || '')
         .trim()
         .toLowerCase();
-      return this.rows.filter((r) => {
-        if (div && r.divisi !== div) return false;
-        if (appr && (r.approval_status || '') !== appr) return false;
-        if (per && r.periode !== per) return false;
-        if (
-          ind &&
-          !String(r.indikator || '')
-            .toLowerCase()
-            .includes(ind)
-        )
-          return false;
-        return true;
-      });
+      return this.allGroups
+        .filter((g) => {
+          if (div && g.divisi !== div) return false;
+          if (appr && (g.status || '') !== appr) return false;
+          if (per && !g.rows.some((r) => r.periode === per)) return false;
+          if (
+            ind &&
+            !g.rows.some((r) =>
+              String(r.indikator || '')
+                .toLowerCase()
+                .includes(ind),
+            )
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .map((g) => ({
+          ...g,
+          details: g.rows.filter((r) => {
+            if (per && r.periode !== per) return false;
+            if (
+              ind &&
+              !String(r.indikator || '')
+                .toLowerCase()
+                .includes(ind)
+            ) {
+              return false;
+            }
+            return true;
+          }),
+        }));
     },
-    pendingRows() {
-      return this.filteredRows.filter((r) => r.approval_status === 'Pending');
+    pendingGroups() {
+      return this.filteredGroups.filter((g) => g.status === 'Pending');
     },
-    approvedRows() {
-      return this.filteredRows.filter((r) => r.approval_status === 'Approved');
+    approvedGroups() {
+      return this.filteredGroups.filter((g) => g.status === 'Approved');
     },
-    rejectedRows() {
-      return this.filteredRows.filter((r) => r.approval_status === 'Rejected');
+    rejectedGroups() {
+      return this.filteredGroups.filter((g) => g.status === 'Rejected');
     },
     realisasiPages() {
-      return Math.ceil(this.filteredRows.length / PAGE_SIZE);
+      return Math.ceil(this.filteredGroups.length / PAGE_SIZE);
     },
-    paginatedRows() {
+    paginatedGroups() {
       const start = (this.pageRealisasi - 1) * PAGE_SIZE;
-      return this.filteredRows.slice(start, start + PAGE_SIZE);
+      return this.filteredGroups.slice(start, start + PAGE_SIZE);
     },
-    // Baris pending pada HALAMAN aktif (utk checkbox "pilih semua" per halaman).
-    pendingRowsPage() {
-      return this.paginatedRows.filter((r) => r.approval_status === 'Pending');
+    // Grup pending pada HALAMAN aktif (utk checkbox "pilih semua" per halaman).
+    pendingGroupsPage() {
+      return this.paginatedGroups.filter((g) => g.status === 'Pending');
+    },
+    selectedGroupCount() {
+      return this.filteredGroups.filter(
+        (g) =>
+          g.pendingIds.length > 0 &&
+          g.pendingIds.every((id) => this.selectedIds.includes(id)),
+      ).length;
     },
     // Opsi Status untuk filter tab Edit Indikator (request_status).
     editApprovalOptions() {
@@ -681,15 +765,15 @@ export default {
     },
     isAllPendingChecked() {
       return (
-        this.pendingRowsPage.length > 0 &&
-        this.pendingRowsPage.every((r) => this.selectedIds.includes(r.id))
+        this.pendingGroupsPage.length > 0 &&
+        this.pendingGroupsPage.every((g) => this.isGroupChecked(g))
       );
     },
   },
   watch: {
     // Clamp halaman aktif supaya tidak melebihi jumlah halaman setelah data
     // berubah (filter/fetch/approve) atau halaman terakhir jadi kosong.
-    filteredRows() {
+    filteredGroups() {
       if (this.pageRealisasi > this.realisasiPages) {
         this.pageRealisasi = Math.max(1, this.realisasiPages);
       }
@@ -793,24 +877,24 @@ export default {
         return false;
       }
     },
-    approve(r) {
+    approve() {
       Swal.fire({
-        title: r ? 'Approve Indikator?' : 'Approve Terpilih?',
-        text: r
-          ? `${r.indikator} (${r.divisi} — ${r.periode})`
-          : `${this.selectedIds.length} indikator terpilih akan disetujui.`,
+        title: 'Approve Pengajuan Terpilih?',
+        text: `${this.selectedGroupCount} pengajuan (${this.selectedIds.length} indikator/bulan) akan disetujui.`,
         icon: 'question',
         showCancelButton: true,
         confirmButtonText: 'Ya, Approve',
         cancelButtonText: 'Batal',
       }).then((result) => {
-        if (result.isConfirmed)
-          this.updateDecision(r ? [r.id] : this.selectedIds, 'approve');
+        if (result.isConfirmed) {
+          this.updateDecision(this.selectedIds, 'approve');
+        }
       });
     },
-    reject(r) {
+    reject() {
       Swal.fire({
-        title: r ? 'Reject Indikator' : 'Reject Terpilih',
+        title: 'Reject Pengajuan Terpilih',
+        text: `${this.selectedGroupCount} pengajuan (${this.selectedIds.length} indikator/bulan) akan ditolak.`,
         input: 'text',
         inputLabel: 'Alasan penolakan',
         inputPlaceholder: 'Isi alasan penolakan...',
@@ -823,38 +907,91 @@ export default {
         confirmButtonText: 'Reject',
         cancelButtonText: 'Batal',
       }).then((result) => {
-        if (result.isConfirmed)
-          this.updateDecision(
-            r ? [r.id] : this.selectedIds,
-            'reject',
-            result.value,
-          );
+        if (result.isConfirmed) {
+          this.updateDecision(this.selectedIds, 'reject', result.value);
+        }
       });
     },
     approveSelected() {
       if (!this.selectedIds.length) return;
-      this.approve(null);
+      this.approve();
     },
     rejectSelected() {
       if (!this.selectedIds.length) return;
-      this.reject(null);
+      this.reject();
     },
-    toggleSelect(id) {
-      const idx = this.selectedIds.indexOf(id);
-      if (idx >= 0) this.selectedIds.splice(idx, 1);
-      else this.selectedIds.push(id);
+    isGroupChecked(g) {
+      return (
+        g.pendingIds.length > 0 &&
+        g.pendingIds.every((id) => this.selectedIds.includes(id))
+      );
     },
-    toggleSelectAll() {
-      const pend = this.pendingRowsPage;
-      if (this.isAllPendingChecked) {
-        this.selectedIds = this.selectedIds.filter(
-          (id) => !pend.some((r) => r.id === id),
-        );
+    toggleGroup(g) {
+      const ids = g.pendingIds || [];
+      if (!ids.length) return;
+      if (this.isGroupChecked(g)) {
+        this.selectedIds = this.selectedIds.filter((id) => !ids.includes(id));
       } else {
         const cur = new Set(this.selectedIds);
-        pend.forEach((r) => cur.add(r.id));
+        ids.forEach((id) => cur.add(id));
         this.selectedIds = Array.from(cur);
       }
+    },
+    toggleSelectAll() {
+      const ids = this.pendingGroupsPage.flatMap((g) => g.pendingIds);
+      if (this.isAllPendingChecked) {
+        this.selectedIds = this.selectedIds.filter((id) => !ids.includes(id));
+      } else {
+        const cur = new Set(this.selectedIds);
+        ids.forEach((id) => cur.add(id));
+        this.selectedIds = Array.from(cur);
+      }
+    },
+    toggleExpand(key) {
+      const i = this.expandedKeys.indexOf(key);
+      if (i >= 0) this.expandedKeys.splice(i, 1);
+      else this.expandedKeys.push(key);
+    },
+    isExpanded(key) {
+      return this.expandedKeys.includes(key);
+    },
+    // 'YYYY-MM' -> label rentang: ['2026-01','2026-11'] => 'Januari - November 2026'.
+    rangePeriodeLabel(periods) {
+      const id = [
+        'Januari',
+        'Februari',
+        'Maret',
+        'April',
+        'Mei',
+        'Juni',
+        'Juli',
+        'Agustus',
+        'September',
+        'Oktober',
+        'November',
+        'Desember',
+      ];
+      const ym = [];
+      const lain = [];
+      for (const p of periods || []) {
+        const m = /^(\d{4})-(\d{2})$/.exec(String(p));
+        const nM = m ? Number(m[2]) : 0;
+        if (m && nM >= 1 && nM <= 12) {
+          ym.push([Number(m[1]), nM, id[nM - 1]]);
+        } else if (p) {
+          lain.push(String(p));
+        }
+      }
+      if (!ym.length) return lain.join(', ');
+      ym.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const f = ym[0];
+      const l = ym[ym.length - 1];
+      let teks;
+      if (f[0] === l[0] && f[1] === l[1]) teks = `${f[2]} ${f[0]}`;
+      else if (f[0] === l[0]) teks = `${f[2]} - ${l[2]} ${f[0]}`;
+      else teks = `${f[2]} ${f[0]} - ${l[2]} ${l[0]}`;
+      if (lain.length) teks += ', ' + lain.join(', ');
+      return teks;
     },
     async openHistory(r) {
       this.historyRow = r;
@@ -1384,5 +1521,38 @@ export default {
 }
 .orangehrm-loading {
   padding: 1rem 0;
+}
+.orangehrm-expand-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  color: #64728c;
+  padding: 2px 4px;
+}
+.orangehrm-detail-row td {
+  background: #f8fafc;
+  padding: 0.5rem 0.75rem 0.75rem 2.2rem;
+}
+.orangehrm-detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  th {
+    text-align: left;
+    color: #929baa;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid #e4e6ea;
+    background: transparent;
+  }
+  td {
+    padding: 0.35rem 0.5rem;
+    font-size: 12px;
+    color: #64728c;
+    border-bottom: 1px solid #eef0f2;
+  }
 }
 </style>
