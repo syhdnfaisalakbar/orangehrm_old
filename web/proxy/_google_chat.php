@@ -114,12 +114,16 @@ function google_chat_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
 
     $divisi = [];
     $periode = [];
+    $setupIds = [];
     foreach ($rows as $r) {
         $d = trim((string)($r['divisi'] ?? ''));
         $p = trim((string)($r['periode'] ?? ''));
         if ($d !== '') $divisi[$d] = true;
         if ($p !== '') $periode[$p] = true;
+        if (!empty($r['setup_id'])) $setupIds[(int)$r['setup_id']] = true;
     }
+    // Jumlah INDIKATOR unik (bukan jumlah baris indikator-bulan).
+    $jumlahIndikator = $setupIds ? count($setupIds) : count($rows);
     $divisi = array_keys($divisi);
     $periode = array_keys($periode);
     sort($periode);
@@ -139,7 +143,7 @@ function google_chat_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
         'Pengaju: *' . $nama . '*',
         'Divisi: ' . (empty($divisi) ? '-' : implode(', ', $divisi)),
         'Periode: ' . ($periodeLabel === '' ? '-' : $periodeLabel),
-        'Jumlah indikator diajukan: ' . count($rows),
+        'Jumlah indikator diajukan: ' . $jumlahIndikator,
         '',
         'Buka halaman Approval:',
         $link,

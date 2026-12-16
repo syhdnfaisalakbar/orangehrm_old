@@ -184,6 +184,7 @@ try {
     );
 
     $saved = 0;
+    $savedSetups = []; // setup_id unik yang tersimpan -> jumlah indikator
     // Baris (divisi + periode) yang benar-benar diajukan — dipakai menyusun
     // notifikasi Google Chat setelah loop selesai.
     $chatRows = [];
@@ -273,8 +274,11 @@ try {
             ':input_by' => $emp > 0 ? $emp : null,
         ]);
         $saved++;
+        $savedSetups[$setupId] = true;
         if ($submitted) {
-            $chatRows[] = ['divisi' => $divisi, 'periode' => $periode];
+            // setup_id ikut dikirim supaya Chat/Spreadsheet bisa menghitung
+            // jumlah INDIKATOR unik (bukan jumlah baris indikator-bulan).
+            $chatRows[] = ['setup_id' => $setupId, 'divisi' => $divisi, 'periode' => $periode];
         }
         // Catat riwayat perubahan nilai Achievement (lama -> baru). Mencakup juga
         // pengisian pertama (old null). Perubahan == nilai berbeda dari tersimpan.
@@ -307,7 +311,10 @@ try {
         }
     }
 
-    $msg = ($submitted ? 'Diajukan ke verifikasi' : 'Draft disimpan') . " ($saved indikator)";
+    // Hitungan "indikator" = setup_id unik, bukan jumlah baris (1 baris =
+    // 1 indikator x 1 bulan). Permintaan Pak 2026-12-16.
+    $jumlahIndikator = count($savedSetups);
+    $msg = ($submitted ? 'Diajukan ke verifikasi' : 'Draft disimpan') . " ($jumlahIndikator indikator)";
     if ($submitted && $skippedEmpty > 0) $msg .= ", $skippedEmpty baris kosong dilewati";
     if ($skippedJadwal > 0) $msg .= ", $skippedJadwal baris di luar jadwal penginputan dilewati";
     if (!empty($errors)) $msg .= '. ' . implode(' | ', array_slice($errors, 0, 5));
