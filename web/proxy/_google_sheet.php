@@ -220,7 +220,7 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
  * Pengaju+Divisi+Periode lalu mengganti status_approval-nya (kalau tidak
  * ketemu, baris baru ditambahkan supaya tidak hilang).
  *
- * @param array $groups
+ * @param array $groups tiap item juga boleh berisi 'approved_by' (nama approver)
  * @return int jumlah group yang berhasil dikirim
  */
 function google_sheet_update_status(PDO $pdo, array $groups): int
@@ -235,21 +235,192 @@ function google_sheet_update_status(PDO $pdo, array $groups): int
         $divisi = trim((string)($g['divisi'] ?? ''));
         $periode = trim((string)($g['periode'] ?? ''));
         $status = trim((string)($g['status'] ?? ''));
+        $approvedBy = trim((string)($g['approved_by'] ?? ''));
         if ($status === '') continue;
 
         if (!isset($cache[$emp])) $cache[$emp] = google_sheet_emp_identity($pdo, $emp);
         [$nama, $email] = $cache[$emp];
 
-        $res = google_sheet_post([
+        $payload = [
             'action'           => 'update_status',
             'pengaju'          => $nama,
             'email'            => $email,
             'divisi'           => $divisi,
             'periode'          => $periode,
             'status_approval'  => $status,
+            'approved_by'      => $approvedBy,
             'halaman_approval' => google_chat_app_url('performance/approvalKpi'),
-        ]);
+        ];
+        $res = google_sheet_post($payload);
         if (!empty($res['ok'])) $ok++;
     }
     return $ok;
+}
+
+/**
+ * Sinkronisasi spreadsheet setelah approve/reject (permintaan Pak 2026-12-16):
+ * baris spreadsheet milik pengajuan (batch submit_batch) di-update
+ * status_approval-nya jadi 'Approved'/'Rejected' + kolom approved_by diisi
+ * nama user yang klik Approve/Reject.
+ *
+ * Satu baris spreadsheet = satu Submit Final KPI, jadi pengelompokan memakai
+ * `submit_batch` penuh (semua divisi/periode dalam batch digabung) — sama
+ * seperti payload yang dikirim saat submit.
+ *
+ * Best-effort: tidak melempar exception; kegagalan hanya dicatat ke log.
+ *
+ * @param int    $approverEmp emp_number user yang approve/reject
+ * @param array  $ids         id baris ohrm_kpi_realisasi yang baru diputuskan
+ * @param string $newStatus   'Approved' | 'Rejected'
+ * @return int jumlah baris spreadsheet yang di-update
+ */
+function google_sheet_sync_approval(PDO $pdo, int $approverEmp, array $ids, string $newStatus): int
+{
+    if (!$ids || !google_sheet_is_configured()) return 0;
+
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    $cols = "SELECT r.id, r.divisi, r.periode, r.input_by, r.approval_status,
+                    COALESCE(NULLIF(TRIM(r.submit_batch), ''), '') AS sb,
+                    lg.acted_by AS batch_by
+             FROM ohrm_kpi_realisasi r
+             LEFT JOIN ohrm_kpi_approval_log lg ON lg.id = (
+                 SELECT lg2.id FROM ohrm_kpi_approval_log lg2
+                 WHERE lg2.action = 'submitted'
+                   AND lg2.setup_id = r.setup_id
+                   AND lg2.divisi = r.divisi
+                   AND lg2.periode = r.periode
+                 ORDER BY lg2.id DESC LIMIT 1
+             )
+             WHERE r.id IN ($in)";
+    $st = $pdo->prepare($cols);
+    $st->execute($ids);
+    $touched = $st->fetchAll(PDO::FETCH_ASSOC);
+    if (!$touched) return 0;
+
+    // Kumpulkan batch (submit_batch) & fallback baris lama tanpa submit_batch.
+    $batchCodes = [];
+    $legacy = [];
+    foreach ($touched as $r) {
+        $sb = (string)$r['sb'];
+        if ($sb !== '') {
+            $batchCodes[$sb] = true;
+        } else {
+            $lk = ((int)$r['input_by']) . '|' . trim((string)$r['divisi']);
+            $legacy[$lk]['emp'] = $r['input_by'] !== null ? (int)$r['input_by'] : 0;
+            $legacy[$lk]['divisi'] = trim((string)$r['divisi']);
+            $legacy[$lk]['periode'][] = trim((string)$r['periode']);
+            $legacy[$lk]['status'][] = (string)$r['approval_status'];
+        }
+    }
+
+    $groups = [];
+
+    // --- Batch berdasarkan submit_batch: ambil SEMUA baris batch itu ----------
+    if ($batchCodes) {
+        $batchCodes = array_keys($batchCodes);
+        $inB = implode(',', array_fill(0, count($batchCodes), '?'));
+        $stB = $pdo->prepare(
+            "SELECT id, divisi, periode, input_by, approval_status, submit_batch
+             FROM ohrm_kpi_realisasi WHERE submit_batch IN ($inB)"
+        );
+        $stB->execute($batchCodes);
+        $perBatch = [];
+        foreach ($stB->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $perBatch[(string)$r['submit_batch']][] = $r;
+        }
+        foreach ($perBatch as $sb => $rows) {
+            $status = google_sheet_group_status($rows);
+            if ($status === 'Waiting') continue; // belum final
+            $divisi = [];
+            $periode = [];
+            $empVar = null;
+            foreach ($rows as $r) {
+                $dv = trim((string)$r['divisi']);
+                if ($dv !== '') $divisi[$dv] = true;
+                $pr = trim((string)$r['periode']);
+                if ($pr !== '') $periode[$pr] = true;
+                if ($empVar === null && $r['input_by'] !== null) {
+                    $empVar = (int)$r['input_by'];
+                }
+            }
+            // Pengaju utk pencocokan baris = acted_by log submit terbaru
+            // (kalau ada di $touched utk batch ini), fallback input_by.
+            $empP = $empVar;
+            foreach ($touched as $t) {
+                if ((string)$t['sb'] === $sb && $t['batch_by'] !== null) {
+                    $empP = (int)$t['batch_by'];
+                    break;
+                }
+            }
+            $periode = array_keys($periode);
+            sort($periode);
+            $groups[] = [
+                'emp'         => (int)$empP,
+                'divisi'      => implode(', ', array_keys($divisi)),
+                'periode'     => google_sheet_periode_label($periode),
+                'status'      => $status,
+            ];
+        }
+    }
+
+    // --- Fallback baris lama tanpa submit_batch ------------------------------
+    foreach ($legacy as $l) {
+        $statuses = $l['status'];
+        $status = 'Approved';
+        if (in_array('Waiting', $statuses, true)) {
+            $status = 'Waiting';
+        } elseif (in_array('Rejected', $statuses, true)) {
+            $status = 'Rejected';
+        }
+        if ($status === 'Waiting') continue;
+        $periode = array_values(array_unique(array_filter($l['periode'])));
+        sort($periode);
+        $groups[] = [
+            'emp'     => (int)$l['emp'],
+            'divisi'  => (string)$l['divisi'],
+            'periode' => google_sheet_periode_label($periode),
+            'status'  => $status,
+        ];
+    }
+
+    if (!$groups) return 0;
+
+    // Nama approver utk kolom approved_by (best-effort; kosong kalau gagal).
+    $approverName = '';
+    try {
+        [$approverName] = google_sheet_emp_identity($pdo, $approverEmp);
+    } catch (Throwable $e) {
+        $approverName = '';
+    }
+    foreach ($groups as &$g) {
+        $g['approved_by'] = $approverName;
+    }
+    unset($g);
+
+    try {
+        return google_sheet_update_status($pdo, $groups);
+    } catch (Throwable $e) {
+        error_log('[kpi-sheet] sync approval gagal: ' . $e->getMessage());
+        return 0;
+    }
+}
+
+/**
+ * Status gabungan satu batch pengajuan dari daftar baris realisasi:
+ * ada Waiting -> Waiting; semua Approved -> Approved; selain itu Rejected.
+ *
+ * @param array $rows baris dengan kunci approval_status
+ */
+function google_sheet_group_status(array $rows): string
+{
+    $sts = [];
+    foreach ($rows as $r) {
+        $sts[] = (string)($r['approval_status'] ?? '');
+    }
+    if (in_array('Waiting', $sts, true)) return 'Waiting';
+    if ($sts && count(array_filter($sts, static fn($s) => $s === 'Approved')) === count($sts)) {
+        return 'Approved';
+    }
+    if (in_array('Rejected', $sts, true)) return 'Rejected';
+    return 'Waiting';
 }

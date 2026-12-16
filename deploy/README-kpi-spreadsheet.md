@@ -10,18 +10,23 @@ Kolom yang diisi (baris 1 = header, dibuat otomatis). Script mencocokkan kolom
 berdasarkan NAMA HEADER, jadi urutan kolom bebas dan header baru (mis. Email)
 ditambahkan otomatis di ujung kanan:
 
-| Pengaju | Email | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval | status_approval |
-|---|---|---|---|---|---|---|
+| Pengaju | Email | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval | status_approval | approved_by |
+|---|---|---|---|---|---|---|---|
 
 Contoh isi: `Syahdan Akbar | syahdan.faisal@aditya.co.id | QM | Januari - November 2026 | 2 | http://…/performance/approvalKpi`
 
 Email = `emp_work_email` user yang login (kalau kosong pakai `emp_oth_email`).
 Periode ditulis rentang: "Januari - November 2026" (satu bulan: "Desember 2026").
 
-Kolom `status_approval`:
+Kolom `status_approval` & `approved_by`:
 - Submit Final KPI -> baris baru dengan status_approval = `Waiting` (dulu `Pending`).
-- Approve / Reject di tab Approval TIDAK mengubah spreadsheet (dikembalikan
-  seperti sebelumnya, permintaan Pak 2026-12-16).
+- Approve / Reject di tab Approval (role BOD/admin) -> baris pengajuan yang sama
+  di-update: `status_approval` jadi `Approved` / `Rejected`, dan `approved_by`
+  diisi nama user yang klik Approve/Reject (permintaan Pak 2026-12-16).
+  Tidak menambah baris baru; pencocokan: Pengaju+Divisi+Periode -> Pengaju+Periode
+  -> Pengaju+Divisi (status masih Waiting/kosong).
+- Kalau kolom `approved_by` belum ada di sheet, Apps Script menambahkannya
+  otomatis di kanan header saat request pertama masuk.
 - Script versi ini wajib di-paste ulang + Deploy "New version" (URL /exec tetap).
 
 Satu klik Submit = satu baris (kalau submit 2 bulan sekaligus, periode digabung
@@ -59,4 +64,5 @@ Selesai — tidak ada perubahan di sisi tampilan.
 - Kolom Halaman Approval dibuat jadi link yang bisa diklik.
 - Kalau mau uji coba dulu tanpa mengisi sheet asli, arahkan `kpi_submit_url` ke
   URL lain yang menerima POST JSON.
-- Kode PHP: `web/proxy/_google_sheet.php` (dipanggil dari `save_kpi_realisasi.php`).
+- Kode PHP: `web/proxy/_google_sheet.php` (dipanggil dari `save_kpi_realisasi.php`
+  dan `update_approval.php` lewat `google_sheet_sync_approval()`).

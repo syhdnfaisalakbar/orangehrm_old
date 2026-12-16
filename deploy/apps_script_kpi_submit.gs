@@ -19,15 +19,15 @@
  *
  * Data yang dikirim OrangeHRM (JSON POST):
  *   { action: 'append' | 'update_status', pengaju, email, divisi, periode,
- *     jumlah_indikator, halaman_approval, status_approval }
+ *     jumlah_indikator, halaman_approval, status_approval, approved_by }
  *   - Submit Final KPI   : action 'append'        status_approval 'Waiting'
  *   - Approve / Reject   : action 'update_status' status_approval
- *                          'Approved' / 'Rejected'
+ *                          'Approved' / 'Rejected' + approved_by (nama approver)
  *
  * Kolom: script mencocokkan kolom berdasarkan NAMA HEADER di baris 1 (urutan
  * bebas). Header yang belum ada ditambahkan otomatis di ujung kanan.
  * Header standar: Pengaju | Email | Divisi | Periode |
- *   Jumlah Indikator Diajukan | Halaman Approval | status_approval
+ *   Jumlah Indikator Diajukan | Halaman Approval | status_approval | approved_by
  *
  * update_status mencari baris (dari bawah) yang cocok Pengaju + Divisi +
  * Periode dan status_approval-nya masih kosong/'Waiting' (dulu 'Pending'), lalu mengganti
@@ -46,6 +46,7 @@ const HEADERS = [
   'Jumlah Indikator Diajukan',
   'Halaman Approval',
   'status_approval',
+  'approved_by',
 ];
 
 function doPost(e) {
@@ -122,6 +123,21 @@ function doPost(e) {
           }
         }
         // 2) fallback: Pengaju + Divisi, status masih terbuka.
+        // 2) cocok Pengaju + Periode (baris multi-divisi: teks Divisi di sheet
+        //    gabungan, jadi abaikan Divisi), status masih terbuka.
+        if (hit < 0 && iP >= 0 && iPer >= 0) {
+          for (let i = rows.length - 1; i >= 0; i--) {
+            if (
+              norm(rows[i][iP]) === wantP &&
+              norm(rows[i][iPer]) === wantPer &&
+              isOpenStatus(rows[i][iS])
+            ) {
+              hit = i;
+              break;
+            }
+          }
+        }
+        // 3) fallback: Pengaju + Divisi, status masih terbuka.
         if (hit < 0 && iP >= 0 && iD >= 0) {
           for (let i = rows.length - 1; i >= 0; i--) {
             if (
@@ -136,6 +152,11 @@ function doPost(e) {
         }
         if (hit >= 0) {
           sh.getRange(hit + 2, iS + 1).setValue(status);
+          // Isi kolom approved_by (nama user yang approve/reject).
+          const iA = idxOf('approved_by');
+          if (iA >= 0 && data.approved_by != null && String(data.approved_by) !== '') {
+            sh.getRange(hit + 2, iA + 1).setValue(String(data.approved_by));
+          }
           return json_({ok: true, updated: true, row: hit + 2});
         }
       }
@@ -154,6 +175,7 @@ function doPost(e) {
           : '',
       'Halaman Approval': data.halaman_approval || '',
       'status_approval': data.status_approval || 'Waiting',
+      'approved_by': data.approved_by || '',
     };
 
     // Susun nilai sesuai urutan kolom aktual di sheet (nama header, bukan posisi).

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/_config.php';
 require_once __DIR__ . '/_kpi_scope.php';
 require_once __DIR__ . '/_kpi_verifikasi_switch.php';
+require_once __DIR__ . '/_google_sheet.php';
 /**
  * update_approval.php
  *
@@ -107,6 +108,17 @@ try {
                 ':acted_by' => $emp,
                 ':note'     => $decision === 'reject' ? $reason : 'Approved',
             ]);
+        }
+    }
+
+    // Sinkronisasi spreadsheet (permintaan Pak 2026-12-16): baris pengajuan di
+    // sheet di-update status_approval-nya + kolom approved_by diisi nama
+    // approver. Best-effort — gagal push tidak menggagalkan approval DB.
+    if ($n > 0 && google_sheet_is_configured()) {
+        try {
+            google_sheet_sync_approval($pdo, $emp, $ids, $newStatus);
+        } catch (Throwable $e) {
+            error_log('[kpi-sheet] sync approval gagal: ' . $e->getMessage());
         }
     }
 
