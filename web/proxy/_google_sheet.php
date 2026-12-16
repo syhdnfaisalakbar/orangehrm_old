@@ -13,7 +13,7 @@
  *   pengaju, email, divisi, periode, jumlah_indikator, halaman_approval,
  *   status_approval
  * (email = emp_work_email user yang login, fallback emp_oth_email;
- *  status_approval = 'Pending' saat submit, lalu di-UPDATE jadi
+ *  status_approval = 'Waiting' saat submit (dulu 'Pending'), lalu di-UPDATE jadi
  *  'Approved'/'Rejected' saat approval — cocokkan Pengaju+Divisi+Periode,
  *  permintaan Pak 2026-12-16).
  *
@@ -160,7 +160,7 @@ function google_sheet_emp_identity(PDO $pdo, int $emp): array
 }
 
 /**
- * Push ringkasan Submit Final KPI ke spreadsheet (baris baru, status Pending).
+ * Push ringkasan Submit Final KPI ke spreadsheet (baris baru, status Waiting).
  *
  * @param PDO   $pdo  koneksi DB (untuk nama pengaju)
  * @param int   $emp  emp_number pengaju
@@ -203,7 +203,7 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
         'periode'           => $periodeLabel,
         'jumlah_indikator'  => $jumlahIndikator,
         'halaman_approval'  => google_chat_app_url('performance/approvalKpi'),
-        'status_approval'   => 'Pending',
+        'status_approval'   => 'Waiting',
     ];
 
     $res = google_sheet_post($payload);

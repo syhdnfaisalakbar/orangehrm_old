@@ -19,7 +19,7 @@ Email = `emp_work_email` user yang login (kalau kosong pakai `emp_oth_email`).
 Periode ditulis rentang: "Januari - November 2026" (satu bulan: "Desember 2026").
 
 Kolom `status_approval`:
-- Submit Final KPI -> baris baru dengan status_approval = `Pending`.
+- Submit Final KPI -> baris baru dengan status_approval = `Waiting` (dulu `Pending`).
 - Approve / Reject di tab Approval TIDAK mengubah spreadsheet (dikembalikan
   seperti sebelumnya, permintaan Pak 2026-12-16).
 - Script versi ini wajib di-paste ulang + Deploy "New version" (URL /exec tetap).

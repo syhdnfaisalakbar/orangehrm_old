@@ -6,12 +6,12 @@
  * Data dari web/proxy/get_approval.php & update_approval.php.
  *
  * Alur: User Input Realisasi -> Simpan Draft (belum terlihat) -> Ajukan
- * Verifikasi & Approve (submitted=1, approval_status='Pending') -> baris
+ * Verifikasi & Approve (submitted=1, approval_status='Waiting') -> baris
  * muncul di halaman ini -> Admin Approve (Approved) / Reject (Rejected +
  * alasan).
  *
  * Approval/Reject PER BARIS (setup_id+periode). Tombol Approve/Reject HANYA
- * aktif untuk baris berstatus 'Pending'; status lain tampil read-only agar
+ * aktif untuk baris berstatus 'Waiting'; status lain tampil read-only agar
  * riwayat disetujui/ditolak tetap terlihat.
  */
 -->
@@ -123,7 +123,7 @@
 
         <div v-else class="orangehrm-approval-table-wrap">
           <oxd-text type="subtitle-2" class="orangehrm-count">
-            Pending: {{ pendingGroups.length }} · Approved:
+            Waiting: {{ pendingGroups.length }} · Approved:
             {{ approvedGroups.length
             }}<span v-if="rejectedGroups.length">
               · Rejected: {{ rejectedGroups.length }}</span
@@ -188,7 +188,7 @@
                 <tr>
                   <td class="orangehrm-check-cell">
                     <input
-                      v-if="g.status === 'Pending'"
+                      v-if="g.status === 'Waiting'"
                       type="checkbox"
                       class="oxd-input"
                       :checked="isGroupChecked(g)"
@@ -498,7 +498,7 @@ import {OxdDialog} from '@ohrm/oxd';
 
 const APPROVAL_STATUS = [
   {id: 0, label: 'Semua'},
-  {id: 1, label: 'Pending'},
+  {id: 1, label: 'Waiting'},
   {id: 2, label: 'Approved'},
   {id: 3, label: 'Rejected'},
 ];
@@ -602,7 +602,7 @@ export default {
       for (const g of map.values()) {
         const sts = g.rows.map((r) => r.approval_status || '');
         let status = '';
-        if (sts.some((x) => x === 'Pending')) status = 'Pending';
+        if (sts.some((x) => x === 'Waiting')) status = 'Waiting';
         else if (sts.some((x) => x === 'Rejected')) status = 'Rejected';
         else if (sts.length && sts.every((x) => x === 'Approved')) {
           status = 'Approved';
@@ -620,16 +620,16 @@ export default {
           rows: g.rows,
           details: g.rows,
           pendingIds: g.rows
-            .filter((r) => r.approval_status === 'Pending')
+            .filter((r) => r.approval_status === 'Waiting')
             .map((r) => r.id),
           jumlahIndikator: setupIds.size,
           periodeLabel: this.rangePeriodeLabel(periods),
         });
       }
-      // Pending dulu, lalu pengajuan terbaru.
+      // Waiting dulu, lalu pengajuan terbaru.
       groups.sort((a, b) => {
-        const pa = a.status === 'Pending' ? 0 : 1;
-        const pb = b.status === 'Pending' ? 0 : 1;
+        const pa = a.status === 'Waiting' ? 0 : 1;
+        const pb = b.status === 'Waiting' ? 0 : 1;
         if (pa !== pb) return pa - pb;
         return String(b.batchAt).localeCompare(String(a.batchAt));
       });
@@ -685,7 +685,7 @@ export default {
         }));
     },
     pendingGroups() {
-      return this.filteredGroups.filter((g) => g.status === 'Pending');
+      return this.filteredGroups.filter((g) => g.status === 'Waiting');
     },
     approvedGroups() {
       return this.filteredGroups.filter((g) => g.status === 'Approved');
@@ -702,7 +702,7 @@ export default {
     },
     // Grup pending pada HALAMAN aktif (utk checkbox "pilih semua" per halaman).
     pendingGroupsPage() {
-      return this.paginatedGroups.filter((g) => g.status === 'Pending');
+      return this.paginatedGroups.filter((g) => g.status === 'Waiting');
     },
     selectedGroupCount() {
       return this.filteredGroups.filter(
@@ -1110,7 +1110,7 @@ export default {
       return 'orangehrm-score-red';
     },
     approvalClass(s) {
-      if (s === 'Pending') return '--pending';
+      if (s === 'Waiting') return '--pending';
       if (s === 'Approved') return '--approved';
       if (s === 'Rejected') return '--rejected';
       return '';

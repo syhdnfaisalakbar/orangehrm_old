@@ -20,7 +20,7 @@
  * Data yang dikirim OrangeHRM (JSON POST):
  *   { action: 'append' | 'update_status', pengaju, email, divisi, periode,
  *     jumlah_indikator, halaman_approval, status_approval }
- *   - Submit Final KPI   : action 'append'        status_approval 'Pending'
+ *   - Submit Final KPI   : action 'append'        status_approval 'Waiting'
  *   - Approve / Reject   : action 'update_status' status_approval
  *                          'Approved' / 'Rejected'
  *
@@ -30,7 +30,7 @@
  *   Jumlah Indikator Diajukan | Halaman Approval | status_approval
  *
  * update_status mencari baris (dari bawah) yang cocok Pengaju + Divisi +
- * Periode dan status_approval-nya masih kosong/'Pending', lalu mengganti
+ * Periode dan status_approval-nya masih kosong/'Waiting' (dulu 'Pending'), lalu mengganti
  * statusnya. Kalau tidak ketemu, dicoba cocok Pengaju + Divisi saja; kalau
  * tetap tidak ada, baris baru ditambahkan supaya informasi tidak hilang.
  */
@@ -87,7 +87,7 @@ function doPost(e) {
     const norm = (v) => String(v == null ? '' : v).trim().toLowerCase();
     const isOpenStatus = (v) => {
       const s = norm(v);
-      return s === '' || s === 'pending';
+      return s === '' || s === 'pending' || s === 'waiting';
     };
 
     // --- update_status: ganti status_approval baris yang sudah ada ----------
@@ -153,7 +153,7 @@ function doPost(e) {
           ? Number(data.jumlah_indikator)
           : '',
       'Halaman Approval': data.halaman_approval || '',
-      'status_approval': data.status_approval || 'Pending',
+      'status_approval': data.status_approval || 'Waiting',
     };
 
     // Susun nilai sesuai urutan kolom aktual di sheet (nama header, bukan posisi).

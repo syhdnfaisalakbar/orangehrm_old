@@ -107,7 +107,7 @@ try {
               )
               LEFT JOIN hs_hr_employee e2 ON e2.emp_number = COALESCE(lg.acted_by, r.input_by)
               WHERE $where
-              ORDER BY r.approval_status = 'Pending' DESC, r.periode DESC, r.divisi, r.id";
+              ORDER BY r.approval_status = 'Waiting' DESC, r.periode DESC, r.divisi, r.id";
         $st = $pdo->prepare($q);
         $st->execute($params);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
