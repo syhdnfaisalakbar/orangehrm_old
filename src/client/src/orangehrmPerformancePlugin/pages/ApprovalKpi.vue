@@ -1516,10 +1516,11 @@ export default {
   background: none;
   border: none;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 20px;
+  font-weight: 600;
   line-height: 1;
   color: #64728c;
-  padding: 2px 4px;
+  padding: 2px 6px;
 }
 .orangehrm-detail-row td {
   background: #f8fafc;
