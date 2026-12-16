@@ -150,14 +150,14 @@
             >
             <oxd-button
               display-type="success"
-              label="Approve Terpilih"
+              label="Approve"
               type="button"
               @click="approveSelected"
             />
             <oxd-button
               class="orangehrm-left-space"
               display-type="danger"
-              label="Reject Terpilih"
+              label="Reject"
               type="button"
               @click="rejectSelected"
             />
