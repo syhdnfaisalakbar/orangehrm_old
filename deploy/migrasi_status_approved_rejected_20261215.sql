@@ -16,8 +16,9 @@ UPDATE ohrm_kpi_realisasi SET approval_status = 'Rejected' WHERE approval_status
 
 COMMIT;
 
+-- MariaDB 10.4: DROP CHECK tidak didukung (error 1064) -> pakai DROP CONSTRAINT.
 ALTER TABLE ohrm_kpi_realisasi
-  DROP CHECK chk_kpi_realisasi_approval_status;
+  DROP CONSTRAINT chk_kpi_realisasi_approval_status;
 
 ALTER TABLE ohrm_kpi_realisasi
   ADD CONSTRAINT chk_kpi_realisasi_approval_status
