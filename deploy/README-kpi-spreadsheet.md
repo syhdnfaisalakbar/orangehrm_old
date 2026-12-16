@@ -10,13 +10,21 @@ Kolom yang diisi (baris 1 = header, dibuat otomatis). Script mencocokkan kolom
 berdasarkan NAMA HEADER, jadi urutan kolom bebas dan header baru (mis. Email)
 ditambahkan otomatis di ujung kanan:
 
-| Pengaju | Email | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval |
-|---|---|---|---|---|---|
+| Pengaju | Email | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval | status_approval |
+|---|---|---|---|---|---|---|
 
 Contoh isi: `Syahdan Akbar | syahdan.faisal@aditya.co.id | QM | Januari - November 2026 | 2 | http://…/performance/approvalKpi`
 
 Email = `emp_work_email` user yang login (kalau kosong pakai `emp_oth_email`).
 Periode ditulis rentang: "Januari - November 2026" (satu bulan: "Desember 2026").
+
+Kolom `status_approval`:
+- Submit Final KPI -> baris baru dengan status_approval = `Pending`.
+- Approve / Reject di tab Approval -> kolom status_approval baris yang sama
+  di-update jadi `Approved` / `Rejected`. Pencocokan baris: Pengaju + Divisi +
+  Periode (status masih kosong/Pending); fallback Pengaju + Divisi; kalau tidak
+  ketemu, dibuat baris baru supaya data tidak hilang.
+- Script versi ini wajib di-paste ulang + Deploy "New version" (URL /exec tetap).
 
 Satu klik Submit = satu baris (kalau submit 2 bulan sekaligus, periode digabung
 koma dan jumlah = total baris yang diajukan pada klik itu).

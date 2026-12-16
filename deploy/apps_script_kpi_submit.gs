@@ -1,7 +1,7 @@
 /**
  * apps_script_kpi_submit.gs — Web App Google Apps Script untuk menerima data
  * "Submit Final KPI" dari OrangeHRM lalu menambahkannya sebagai baris baru di
- * spreadsheet ini.
+ * spreadsheet ini, dan meng-update kolom status_approval saat approve/reject.
  *
  * Spreadsheet tujuan (default):
  *   https://docs.google.com/spreadsheets/d/1KNsHPaAV5SINewA4w1X2zzIDehnVVZySD0SClh1ZSRA/edit
@@ -18,12 +18,21 @@
  *        'google_sheet' => ['kpi_submit_url' => 'URL_DI_SINI'],
  *
  * Data yang dikirim OrangeHRM (JSON POST):
- *   { pengaju, email, divisi, periode, jumlah_indikator, halaman_approval }
+ *   { action: 'append' | 'update_status', pengaju, email, divisi, periode,
+ *     jumlah_indikator, halaman_approval, status_approval }
+ *   - Submit Final KPI   : action 'append'        status_approval 'Pending'
+ *   - Approve / Reject   : action 'update_status' status_approval
+ *                          'Approved' / 'Rejected'
  *
  * Kolom: script mencocokkan kolom berdasarkan NAMA HEADER di baris 1 (urutan
  * bebas). Header yang belum ada ditambahkan otomatis di ujung kanan.
  * Header standar: Pengaju | Email | Divisi | Periode |
- *                 Jumlah Indikator Diajukan | Halaman Approval
+ *   Jumlah Indikator Diajukan | Halaman Approval | status_approval
+ *
+ * update_status mencari baris (dari bawah) yang cocok Pengaju + Divisi +
+ * Periode dan status_approval-nya masih kosong/'Pending', lalu mengganti
+ * statusnya. Kalau tidak ketemu, dicoba cocok Pengaju + Divisi saja; kalau
+ * tetap tidak ada, baris baru ditambahkan supaya informasi tidak hilang.
  */
 
 // Kosongkan = pakai sheet pertama (gid=0). Isi nama sheet kalau mau sheet lain.
@@ -36,6 +45,7 @@ const HEADERS = [
   'Periode',
   'Jumlah Indikator Diajukan',
   'Halaman Approval',
+  'status_approval',
 ];
 
 function doPost(e) {
@@ -58,7 +68,7 @@ function doPost(e) {
       .getValues()[0]
       .map((h) => String(h).trim());
 
-    // Tambahkan header yang belum ada di spreadsheet (mis. Email) di ujung kanan.
+    // Tambahkan header yang belum ada di spreadsheet (mis. status_approval).
     let headerChanged = false;
     HEADERS.forEach((h) => {
       if (!headers.some((x) => x.toLowerCase() === h.toLowerCase())) {
@@ -74,7 +84,65 @@ function doPost(e) {
 
     const idxOf = (name) =>
       headers.findIndex((x) => x.toLowerCase() === name.toLowerCase());
+    const norm = (v) => String(v == null ? '' : v).trim().toLowerCase();
+    const isOpenStatus = (v) => {
+      const s = norm(v);
+      return s === '' || s === 'pending';
+    };
 
+    // --- update_status: ganti status_approval baris yang sudah ada ----------
+    if (String(data.action || '') === 'update_status') {
+      const status = String(data.status_approval || '');
+      if (!status) return json_({ok: false, error: 'status_approval kosong'});
+
+      const iP = idxOf('Pengaju');
+      const iD = idxOf('Divisi');
+      const iPer = idxOf('Periode');
+      const iS = idxOf('status_approval');
+      const lastRow = sh.getLastRow();
+      if (lastRow >= 2 && iS >= 0) {
+        const rows = sh.getRange(2, 1, lastRow - 1, headers.length).getValues();
+        const wantP = norm(data.pengaju);
+        const wantD = norm(data.divisi);
+        const wantPer = norm(data.periode);
+
+        let hit = -1;
+        // 1) cocok lengkap: Pengaju + Divisi + Periode, status masih terbuka.
+        if (iP >= 0 && iD >= 0 && iPer >= 0) {
+          for (let i = rows.length - 1; i >= 0; i--) {
+            if (
+              norm(rows[i][iP]) === wantP &&
+              norm(rows[i][iD]) === wantD &&
+              norm(rows[i][iPer]) === wantPer &&
+              isOpenStatus(rows[i][iS])
+            ) {
+              hit = i;
+              break;
+            }
+          }
+        }
+        // 2) fallback: Pengaju + Divisi, status masih terbuka.
+        if (hit < 0 && iP >= 0 && iD >= 0) {
+          for (let i = rows.length - 1; i >= 0; i--) {
+            if (
+              norm(rows[i][iP]) === wantP &&
+              norm(rows[i][iD]) === wantD &&
+              isOpenStatus(rows[i][iS])
+            ) {
+              hit = i;
+              break;
+            }
+          }
+        }
+        if (hit >= 0) {
+          sh.getRange(hit + 2, iS + 1).setValue(status);
+          return json_({ok: true, updated: true, row: hit + 2});
+        }
+      }
+      // Tidak ketemu barisnya -> lanjut append baris baru di bawah.
+    }
+
+    // --- append: tambah baris baru ------------------------------------------
     const values = {
       'Pengaju': data.pengaju || '',
       'Email': data.email || '',
@@ -85,6 +153,7 @@ function doPost(e) {
           ? Number(data.jumlah_indikator)
           : '',
       'Halaman Approval': data.halaman_approval || '',
+      'status_approval': data.status_approval || 'Pending',
     };
 
     // Susun nilai sesuai urutan kolom aktual di sheet (nama header, bukan posisi).
@@ -106,7 +175,7 @@ function doPost(e) {
       );
     }
 
-    return json_({ok: true});
+    return json_({ok: true, appended: true, row: sh.getLastRow()});
   } catch (err) {
     return json_({ok: false, error: String(err)});
   }

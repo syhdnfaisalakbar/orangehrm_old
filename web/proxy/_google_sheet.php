@@ -10,9 +10,12 @@
  * (lihat config.example.php). URL web app = kredensial; jangan di-commit.
  *
  * Kolom yang dikirim:
- *   pengaju, email, divisi, periode, jumlah_indikator, halaman_approval
+ *   pengaju, email, divisi, periode, jumlah_indikator, halaman_approval,
+ *   status_approval
  * (email = emp_work_email user yang login, fallback emp_oth_email;
- *  ditambahkan 2026-12-15 atas permintaan Pak).
+ *  status_approval = 'Pending' saat submit, lalu di-UPDATE jadi
+ *  'Approved'/'Rejected' saat approval — cocokkan Pengaju+Divisi+Periode,
+ *  permintaan Pak 2026-12-16).
  *
  * AMAN: kalau URL belum diisi / cURL gagal / Google menolak, fungsi
  * mengembalikan status gagal tanpa exception — Submit Final KPI TIDAK boleh
@@ -126,18 +129,12 @@ function google_sheet_periode_label(array $periode): string
 }
 
 /**
- * Push ringkasan Submit Final KPI ke spreadsheet.
+ * Nama + email karyawan untuk kolom Pengaju/Email.
  *
- * @param PDO   $pdo  koneksi DB (untuk nama pengaju)
- * @param int   $emp  emp_number pengaju
- * @param array $rows baris yang berhasil disubmit (butuh `divisi`, `periode`)
- * @return bool true kalau terkirim
+ * @return array{0:string,1:string} [nama, email]
  */
-function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
+function google_sheet_emp_identity(PDO $pdo, int $emp): array
 {
-    if (empty($rows)) return false;
-    if (!google_sheet_is_configured()) return false;
-
     $nama = '';
     $email = '';
     if ($emp > 0) {
@@ -159,6 +156,23 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
         }
     }
     if ($nama === '') $nama = 'Karyawan #' . $emp;
+    return [$nama, $email];
+}
+
+/**
+ * Push ringkasan Submit Final KPI ke spreadsheet (baris baru, status Pending).
+ *
+ * @param PDO   $pdo  koneksi DB (untuk nama pengaju)
+ * @param int   $emp  emp_number pengaju
+ * @param array $rows baris yang berhasil disubmit (butuh `divisi`, `periode`)
+ * @return bool true kalau terkirim
+ */
+function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
+{
+    if (empty($rows)) return false;
+    if (!google_sheet_is_configured()) return false;
+
+    [$nama, $email] = google_sheet_emp_identity($pdo, $emp);
 
     $divisi = [];
     $periode = [];
@@ -182,14 +196,60 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows): bool
     $periodeLabel = google_sheet_periode_label($periode);
 
     $payload = [
+        'action'            => 'append',
         'pengaju'           => $nama,
         'email'             => $email,
         'divisi'            => implode(', ', $divisi),
         'periode'           => $periodeLabel,
         'jumlah_indikator'  => $jumlahIndikator,
         'halaman_approval'  => google_chat_app_url('performance/approvalKpi'),
+        'status_approval'   => 'Pending',
     ];
 
     $res = google_sheet_post($payload);
     return (bool)$res['ok'];
+}
+
+/**
+ * Update kolom status_approval baris spreadsheet yang sudah ada saat
+ * approve/reject (permintaan Pak 2026-12-16).
+ *
+ * Tiap $group = ['emp' => emp_number pengaju, 'divisi' => teks divisi di sheet,
+ * 'periode' => teks periode di sheet (label rentang), 'status' =>
+ * 'Approved'|'Rejected']. Apps Script mencari baris yang cocok
+ * Pengaju+Divisi+Periode lalu mengganti status_approval-nya (kalau tidak
+ * ketemu, baris baru ditambahkan supaya tidak hilang).
+ *
+ * @param array $groups
+ * @return int jumlah group yang berhasil dikirim
+ */
+function google_sheet_update_status(PDO $pdo, array $groups): int
+{
+    if (!$groups) return 0;
+    if (!google_sheet_is_configured()) return 0;
+
+    $ok = 0;
+    $cache = [];
+    foreach ($groups as $g) {
+        $emp = (int)($g['emp'] ?? 0);
+        $divisi = trim((string)($g['divisi'] ?? ''));
+        $periode = trim((string)($g['periode'] ?? ''));
+        $status = trim((string)($g['status'] ?? ''));
+        if ($status === '') continue;
+
+        if (!isset($cache[$emp])) $cache[$emp] = google_sheet_emp_identity($pdo, $emp);
+        [$nama, $email] = $cache[$emp];
+
+        $res = google_sheet_post([
+            'action'           => 'update_status',
+            'pengaju'          => $nama,
+            'email'            => $email,
+            'divisi'           => $divisi,
+            'periode'          => $periode,
+            'status_approval'  => $status,
+            'halaman_approval' => google_chat_app_url('performance/approvalKpi'),
+        ]);
+        if (!empty($res['ok'])) $ok++;
+    }
+    return $ok;
 }
