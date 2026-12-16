@@ -231,7 +231,6 @@
                           <th>Achievement</th>
                           <th>KPI Ach</th>
                           <th>Sumber Data</th>
-                          <th style="width: 60px">Riwayat</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -256,15 +255,6 @@
                               Buka
                             </a>
                             <span v-else>—</span>
-                          </td>
-                          <td>
-                            <oxd-icon-button
-                              :with-container="false"
-                              name="clock"
-                              :title="'Riwayat Approval'"
-                              class="orangehrm-btn-history"
-                              @click="openHistory(d)"
-                            />
                           </td>
                         </tr>
                       </tbody>
