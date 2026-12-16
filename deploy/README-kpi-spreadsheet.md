@@ -20,10 +20,8 @@ Periode ditulis rentang: "Januari - November 2026" (satu bulan: "Desember 2026")
 
 Kolom `status_approval`:
 - Submit Final KPI -> baris baru dengan status_approval = `Pending`.
-- Approve / Reject di tab Approval -> kolom status_approval baris yang sama
-  di-update jadi `Approved` / `Rejected`. Pencocokan baris: Pengaju + Divisi +
-  Periode (status masih kosong/Pending); fallback Pengaju + Divisi; kalau tidak
-  ketemu, dibuat baris baru supaya data tidak hilang.
+- Approve / Reject di tab Approval TIDAK mengubah spreadsheet (dikembalikan
+  seperti sebelumnya, permintaan Pak 2026-12-16).
 - Script versi ini wajib di-paste ulang + Deploy "New version" (URL /exec tetap).
 
 Satu klik Submit = satu baris (kalau submit 2 bulan sekaligus, periode digabung

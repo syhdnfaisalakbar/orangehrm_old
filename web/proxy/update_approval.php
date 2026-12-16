@@ -87,10 +87,7 @@ try {
             submitted = IF(? = 'Rejected', 0, submitted)
         WHERE id = ?");
     $n = 0;
-    // Kumpulkan (pengaju/input_by + divisi) -> periode[] untuk update kolom
-    // status_approval di spreadsheet (Permintaan Pak 2026-12-16).
-    $sheetGroups = [];
-    $getRow = $pdo->prepare("SELECT setup_id, divisi, periode, realisasi, kpi_ach, input_by FROM ohrm_kpi_realisasi WHERE id = ?");
+    $getRow = $pdo->prepare("SELECT setup_id, divisi, periode, realisasi, kpi_ach FROM ohrm_kpi_realisasi WHERE id = ?");
     $log = $pdo->prepare("INSERT INTO ohrm_kpi_approval_log
         (setup_id, divisi, periode, action, realisasi, kpi_ach, acted_by, acted_at, note)
         VALUES (:setup_id, :divisi, :periode, :action, :realisasi, :kpi_ach, :acted_by, NOW(), :note)");
@@ -100,12 +97,6 @@ try {
         $upd->execute([$newStatus, $emp, $reasonVal, $newStatus, $id]);
         $n += $upd->rowCount();
         if ($row) {
-            $gKey = (int)($row['input_by'] ?? 0) . '|' . trim((string)$row['divisi']);
-            if (!isset($sheetGroups[$gKey])) {
-                $sheetGroups[$gKey] = ['emp' => (int)($row['input_by'] ?? 0), 'divisi' => trim((string)$row['divisi']), 'periode' => []];
-            }
-            $per = trim((string)$row['periode']);
-            if ($per !== '') $sheetGroups[$gKey]['periode'][$per] = true;
             $log->execute([
                 ':setup_id' => (int)$row['setup_id'],
                 ':divisi'   => (string)$row['divisi'],
@@ -116,29 +107,6 @@ try {
                 ':acted_by' => $emp,
                 ':note'     => $decision === 'reject' ? $reason : 'Approved',
             ]);
-        }
-    }
-
-    // Update kolom status_approval di Google Spreadsheet (best-effort): baris
-    // submit dicocokkan lewat Pengaju+Divisi+Periode lalu status diubah jadi
-    // Approved/Rejected. Kegagalan tidak menggagalkan approval.
-    if ($n > 0 && !empty($sheetGroups)) {
-        try {
-            require_once __DIR__ . '/_google_sheet.php';
-            $payloadGroups = [];
-            foreach ($sheetGroups as $g) {
-                $pers = array_keys($g['periode']);
-                sort($pers);
-                $payloadGroups[] = [
-                    'emp'    => $g['emp'],
-                    'divisi' => $g['divisi'],
-                    'periode'=> google_sheet_periode_label($pers),
-                    'status' => $newStatus,
-                ];
-            }
-            google_sheet_update_status($pdo, $payloadGroups);
-        } catch (Throwable $e) {
-            error_log('[kpi-sheet] update status gagal: ' . $e->getMessage());
         }
     }
 
