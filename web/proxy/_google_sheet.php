@@ -242,6 +242,7 @@ function google_sheet_update_status(PDO $pdo, array $groups): int
         $status = trim((string)($g['status'] ?? ''));
         $approvedBy = trim((string)($g['approved_by'] ?? ''));
         $idPengajuan = trim((string)($g['id_pengajuan'] ?? ''));
+        $statusEmail = trim((string)($g['status_email_approval'] ?? 'Pending'));
         if ($status === '') continue;
 
         if (!isset($cache[$emp])) $cache[$emp] = google_sheet_emp_identity($pdo, $emp);
@@ -255,6 +256,7 @@ function google_sheet_update_status(PDO $pdo, array $groups): int
             'periode'          => $periode,
             'status_approval'  => $status,
             'approved_by'      => $approvedBy,
+            'status_email_approval' => $statusEmail !== '' ? $statusEmail : 'Pending',
             'id_pengajuan'     => $idPengajuan,
             'halaman_approval' => google_chat_app_url('performance/approvalKpi'),
         ];
@@ -403,6 +405,9 @@ function google_sheet_sync_approval(PDO $pdo, int $approverEmp, array $ids, stri
     }
     foreach ($groups as &$g) {
         $g['approved_by'] = $approverName;
+        // Kolom status_email_approval: diisi default 'Pending' saat BOD klik
+        // Approve/Reject (permintaan Pak 2026-12-16), bukan saat submit.
+        $g['status_email_approval'] = 'Pending';
     }
     unset($g);
 

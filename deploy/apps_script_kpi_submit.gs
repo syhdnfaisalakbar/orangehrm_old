@@ -19,16 +19,18 @@
  *
  * Data yang dikirim OrangeHRM (JSON POST):
  *   { action: 'append' | 'update_status', id_pengajuan, pengaju, email, divisi,
- *     periode, jumlah_indikator, halaman_approval, status_approval, approved_by }
+ *     periode, jumlah_indikator, halaman_approval, status_approval, approved_by,
+ *     status_email_approval }
  *   - Submit Final KPI   : action 'append'        status_approval 'Waiting'
  *   - Approve / Reject   : action 'update_status' status_approval
- *                          'Approved' / 'Rejected' + approved_by (nama approver)
+ *                          'Approved' / 'Rejected' + approved_by (nama approver) +
+ *                          status_email_approval 'Pending' (default)
  *
  * Kolom: script mencocokkan kolom berdasarkan NAMA HEADER di baris 1 (urutan
  * bebas). Header yang belum ada ditambahkan otomatis di ujung kanan.
  * Header standar: Pengaju | Email | Divisi | Periode |
  *   Jumlah Indikator Diajukan | Halaman Approval | status_approval | approved_by |
- *   id_pengajuan
+ *   id_pengajuan | status_email_approval
  *
  * update_status mencocokkan baris lewat **id_pengajuan** (submit_batch, unik per
  * Submit Final KPI). Kalau id kosong / baris lama belum punya id, fallback ke
@@ -50,6 +52,7 @@ const HEADERS = [
   'status_approval',
   'approved_by',
   'id_pengajuan',
+  'status_email_approval',
 ];
 
 function doPost(e) {
@@ -171,6 +174,12 @@ function doPost(e) {
           if (iA >= 0 && data.approved_by != null && String(data.approved_by) !== '') {
             sh.getRange(hit + 2, iA + 1).setValue(String(data.approved_by));
           }
+          // Kolom status_email_approval: default 'Pending' saat Approve/Reject.
+          const iSE = idxOf('status_email_approval');
+          if (iSE >= 0) {
+            const se = String(data.status_email_approval || 'Pending') || 'Pending';
+            sh.getRange(hit + 2, iSE + 1).setValue(se);
+          }
           return json_({ok: true, updated: true, row: hit + 2});
         }
       }
@@ -191,6 +200,7 @@ function doPost(e) {
       'status_approval': data.status_approval || 'Waiting',
       'approved_by': data.approved_by || '',
       'id_pengajuan': data.id_pengajuan || '',
+      'status_email_approval': data.status_email_approval || '',
     };
 
     // Susun nilai sesuai urutan kolom aktual di sheet (nama header, bukan posisi).
