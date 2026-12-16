@@ -7,7 +7,7 @@ require_once __DIR__ . '/_kpi_scope.php';
  * GET ?emp=<empNumber>
  *
  * Mengembalikan daftar PENG AJUAN EDIT definisi indikator (target/bobot/schedule)
- * utk tab "Edit Definisi" di menu Approval KPI. Termasuk yang Pending/Approved/
+ * utk tab "Edit Definisi" di menu Approval KPI. Termasuk yang Waiting/Approved/
  * Rejected (riwayat). Scoping: admin semua divisi; non-admin divisi mapping saja.
  *
  * Per baris menyertakan nilai LAMA (setup saat ini: target_old/bobot_old/
@@ -51,7 +51,7 @@ try {
              JOIN ohrm_kpi_setup s ON s.id = e.setup_id
              LEFT JOIN hs_hr_employee emp ON emp.emp_number = e.requested_by
              WHERE e.divisi IN ($in)
-             ORDER BY (e.request_status = 'Pending') DESC, e.requested_at DESC, e.id DESC"
+             ORDER BY (e.request_status = 'Waiting') DESC, e.requested_at DESC, e.id DESC"
         );
         $st->execute($divisions);
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -62,7 +62,7 @@ try {
                 FROM ohrm_kpi_setup_edit_request e
                 JOIN ohrm_kpi_setup s ON s.id = e.setup_id
                 LEFT JOIN hs_hr_employee emp ON emp.emp_number = e.requested_by
-                ORDER BY (e.request_status = 'Pending') DESC, e.requested_at DESC, e.id DESC";
+                ORDER BY (e.request_status = 'Waiting') DESC, e.requested_at DESC, e.id DESC";
         $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     } else {
         $st = $pdo->prepare("SELECT DISTINCT divisi FROM ohrm_kpi_division_member WHERE emp_number = ?");
@@ -80,7 +80,7 @@ try {
              JOIN ohrm_kpi_setup s ON s.id = e.setup_id
              LEFT JOIN hs_hr_employee emp ON emp.emp_number = e.requested_by
              WHERE e.divisi IN ($in)
-             ORDER BY (e.request_status = 'Pending') DESC, e.requested_at DESC, e.id DESC"
+             ORDER BY (e.request_status = 'Waiting') DESC, e.requested_at DESC, e.id DESC"
         );
         $st->execute($divisions);
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);

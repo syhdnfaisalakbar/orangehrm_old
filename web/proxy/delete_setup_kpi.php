@@ -130,7 +130,7 @@ try {
     }
 
     // Defense per (setup, periode): tolak baris yang sudah DISETUJUI.
-    // Yang masih 'Pending' boleh dihapus ADMIN lewat purge_data (pengajuan
+    // Yang masih 'Waiting' boleh dihapus ADMIN lewat purge_data (pengajuan
     // dibatalkan sekaligus) — permintaan Pak 2026-12-04.
     // 'Rejected' otomatis submitted=0 di update_approval.php, jadi tidak ikut di sini.
     $chk = $pdo->prepare(
@@ -171,7 +171,7 @@ try {
         $delE = $pdo->prepare("DELETE FROM ohrm_kpi_setup_edit_request WHERE setup_id = ?");
         $delS = $pdo->prepare("DELETE FROM ohrm_kpi_setup WHERE id = ?");
         $insM = $pdo->prepare("INSERT IGNORE INTO ohrm_kpi_setup_period_delete (setup_id, periode, deleted_by) VALUES (?, ?, ?)");
-        // Pengajuan approval yang masih 'Pending' ikut dibatalkan: nilai yang
+        // Pengajuan approval yang masih 'Waiting' ikut dibatalkan: nilai yang
         // dihapus berarti hilang dari antrian approval, begitu pula log prosesnya.
         $delLog = $pdo->prepare("DELETE FROM ohrm_kpi_approval_log WHERE setup_id = ? AND periode = ?");
         $pend = $pdo->prepare("SELECT COUNT(*) FROM ohrm_kpi_realisasi WHERE setup_id = ? AND periode = ? AND submitted = 1 AND approval_status = 'Waiting'");

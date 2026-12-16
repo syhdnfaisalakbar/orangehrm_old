@@ -7,13 +7,13 @@ require_once __DIR__ . '/_kpi_periode_helper.php';
  * POST JSON: { emp, setup_id, target, bobot, schedule }
  *
  * Membuat PENG AJUAN EDIT definisi indikator (target/bobot/schedule) berstatus
- * 'Pending' — TIDAK mengubah ohrm_kpi_setup langsung. Dipakai user non-admin
+ * 'Waiting' (dulu 'Waiting') — TIDAK mengubah ohrm_kpi_setup langsung. Dipakai user non-admin
  * dari modal Edit di halaman Input Realisasi KPI. Admin mengedit langsung lewat
  * save_setup_kpi.php (tanpa request). Setelah request disetujui (menu Approval
  * tab "Edit Definisi"), baru ohrm_kpi_setup di-UPDATE nilainya.
  *
  * Scoping: non-admin hanya boleh mengajukan utk divisi mapping-nya.
- * Pencegahan duplikat: SATU setup hanya boleh punya 1 request 'Pending'.
+ * Pencegahan duplikat: SATU setup hanya boleh punya 1 request 'Waiting'.
  */
 header('Content-Type: application/json');
 
@@ -119,11 +119,11 @@ try {
         exit;
     }
 
-    // Pencegahan duplikat: 1 indikator + 1 bulan hanya boleh 1 request 'Pending'
+    // Pencegahan duplikat: 1 indikator + 1 bulan hanya boleh 1 request 'Waiting'
     // (pengajuan lama tanpa periode juga dianggap menahan bulan apa pun).
     $st = $pdo->prepare(
         "SELECT id FROM ohrm_kpi_setup_edit_request
-          WHERE setup_id = :sid AND request_status = 'Pending'
+          WHERE setup_id = :sid AND request_status = 'Waiting'
             AND (periode = :per OR periode IS NULL)
           LIMIT 1"
     );
@@ -136,7 +136,7 @@ try {
         "INSERT INTO ohrm_kpi_setup_edit_request
             (setup_id, divisi, periode, cabang, target, bobot, schedule, request_status, requested_by, requested_at)
          VALUES
-            (:sid, :div, :per, :cab, :target, :bobot, :schedule, 'Pending', :by, NOW())"
+            (:sid, :div, :per, :cab, :target, :bobot, :schedule, 'Waiting', :by, NOW())"
     );
     $ins->execute([
         ':sid'      => $setupId,

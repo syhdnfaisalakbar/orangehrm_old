@@ -370,7 +370,7 @@
                   </span>
                 </td>
                 <td>
-                  <template v-if="isAdmin && er.request_status === 'Pending'">
+                  <template v-if="isAdmin && er.request_status === 'Waiting'">
                     <div class="orangehrm-edit-actions">
                       <oxd-button
                         display-type="success"
@@ -397,7 +397,7 @@
                         {{ er.reject_reason }}
                       </div></template
                     >
-                    <template v-else>Pending verifikasi</template>
+                    <template v-else>Waiting verifikasi</template>
                   </span>
                 </td>
               </tr>
@@ -715,7 +715,7 @@ export default {
     editApprovalOptions() {
       return [
         {id: 0, label: 'Semua'},
-        {id: 1, label: 'Pending'},
+        {id: 1, label: 'Waiting'},
         {id: 2, label: 'Approved'},
         {id: 3, label: 'Rejected'},
       ];
@@ -743,7 +743,7 @@ export default {
       });
     },
     editPendingCount() {
-      return this.filteredEditRows.filter((r) => r.request_status === 'Pending')
+      return this.filteredEditRows.filter((r) => r.request_status === 'Waiting')
         .length;
     },
     editPages() {

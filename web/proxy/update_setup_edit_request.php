@@ -87,7 +87,7 @@ try {
         $stGet->execute([':id' => $rid]);
         $req = $stGet->fetch(PDO::FETCH_ASSOC);
         if (!$req) continue;                       // request tak ada
-        if ($req['request_status'] !== 'Pending') continue; // sudah diputuskan
+        if ($req['request_status'] !== 'Waiting') continue; // sudah diputuskan
 
         if ($decision === 'approve') {
             $stVal->execute([':id' => $rid]);
