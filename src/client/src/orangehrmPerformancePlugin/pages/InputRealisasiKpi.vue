@@ -620,12 +620,12 @@
                     <input
                       type="checkbox"
                       :checked="allYearsMarked"
-                      :disabled="!yearRows.length"
+                      :disabled="!selectableYears.length"
                       :indeterminate.prop="someYearsMarked && !allYearsMarked"
                       :title="
                         allYearsMarked
                           ? 'Batalkan pilih semua indikator'
-                          : 'Pilih semua indikator (Ajukan Verifikasi / Hapus)'
+                          : 'Pilih semua indikator yang belum diajukan'
                       "
                       @change="toggleDeleteAll"
                     />
@@ -653,7 +653,13 @@
                 <template v-for="g in visibleGroups" :key="g.key">
                   <tr v-for="y in g.rows" :key="y.key">
                     <td class="orangehrm-delete-cell">
+                      <!-- Ceklis dihilangkan untuk indikator yang sudah
+                           diajukan (permintaan Pak 2026-12-16): setelah
+                           Submit Final KPI sukses barisnya terkunci & tidak
+                           bisa diajukan lagi. Baris ditolak (submitted=0)
+                           tetap bisa dicentang untuk pengajuan ulang. -->
                       <input
+                        v-if="!ySubmitted(y)"
                         type="checkbox"
                         class="oxd-input"
                         :checked="yearMarked(y)"
@@ -1699,12 +1705,16 @@ export default {
     deletableYears() {
       return this.yearRows.filter((y) => this.yearDeletable(y));
     },
+    // Baris yang masih boleh dicentang (belum pernah diajukan).
+    selectableYears() {
+      return this.visibleYearRows.filter((y) => !this.ySubmitted(y));
+    },
     allYearsMarked() {
-      const rows = this.visibleYearRows;
+      const rows = this.selectableYears;
       return rows.length > 0 && rows.every((y) => this.yearMarked(y));
     },
     someYearsMarked() {
-      return this.visibleYearRows.some((y) => this.yearMarked(y));
+      return this.selectableYears.some((y) => this.yearMarked(y));
     },
     // Ada indikator dicentang? Dipakai untuk enable/disable tombol Ajukan.
     hasSelection() {
@@ -2451,10 +2461,21 @@ export default {
         return;
       }
       const all = [];
-      this.visibleYearRows.forEach((y) => all.push(...this.yearRowKeys(y)));
+      this.selectableYears.forEach((y) => all.push(...this.yearRowKeys(y)));
       this.selectedKeys = Array.from(new Set(all));
     },
+    // Indikator yang sudah diajukan (ada minimal satu bulan submitted=1):
+    // ceklisnya dihilangkan supaya tidak bisa diajukan dua kali.
+    // Baris yang ditolak (submitted direset 0) tetap bisa diajukan ulang.
+    ySubmitted(y) {
+      for (let m = 1; m <= 12; m += 1) {
+        const c = this.cellOf(y, m);
+        if (c && c.submitted) return true;
+      }
+      return false;
+    },
     toggleDeleteYear(y) {
+      if (this.ySubmitted(y)) return;
       const keys = this.yearRowKeys(y);
       if (this.yearMarked(y)) {
         this.selectedKeys = this.selectedKeys.filter((k) => !keys.includes(k));
