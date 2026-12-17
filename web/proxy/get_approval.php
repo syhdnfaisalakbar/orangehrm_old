@@ -162,6 +162,9 @@ try {
         'status' => 'success',
         'data' => [
             'is_admin'         => $isAdmin,
+            // Nama role (Admin/BOD/...) untuk default tab di UI:
+            // role BOD dibuka langsung di tab Realisasi (permintaan Pak 2026-12-16).
+            'user_role'        => ($emp > 0) ? kpiUserRoleName($pdo, $emp) : '',
             // Proses verifikasi achievement bisa dinonaktifkan
             // (web/proxy/_kpi_verifikasi_switch.php).
             'verifikasi_enabled' => kpiAchVerifikasiAktif(),

@@ -518,6 +518,7 @@ export default {
     return {
       loading: true,
       isAdmin: false,
+      userRole: '',
       // Saklar server: proses verifikasi achievement aktif/nonaktif.
       verifikasiEnabled: true,
       currentDivision: '',
@@ -531,6 +532,7 @@ export default {
       historyLoading: false,
       historyEntries: [],
       activeTab: 'edit',
+      tabFromQuery: '',
       editRows: [],
       editLoading: false,
       // Halaman aktif tabel (pagination per-baris).
@@ -780,6 +782,7 @@ export default {
     // approvalKpi?tab=realisasi -> langsung buka tab Realisasi (link kolom
     // "Halaman Approval" di spreadsheet, permintaan Pak 2026-12-16).
     const q = new URLSearchParams(window.location.search);
+    this.tabFromQuery = q.get('tab') || '';
     if (q.get('tab') === 'edit') this.activeTab = 'edit';
     if (q.get('tab') === 'realisasi') this.activeTab = 'realisasi';
     this.fetchData();
@@ -801,6 +804,12 @@ export default {
         if (json.status === 'success') {
           const d = json.data;
           this.isAdmin = d.is_admin;
+          this.userRole = d.user_role || '';
+          // Default untuk role BOD: langsung tab Realisasi, kecuali URL
+          // sudah menentukan tab (?tab=edit / ?tab=realisasi).
+          if (!this.tabFromQuery && this.userRole === 'BOD') {
+            this.activeTab = 'realisasi';
+          }
           this.verifikasiEnabled = d.verifikasi_enabled !== false;
           this.currentDivision = d.current_division;
           this.divisions = d.divisions || [];
