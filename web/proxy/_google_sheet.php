@@ -25,6 +25,16 @@
 require_once __DIR__ . '/_google_chat.php'; // google_chat_app_url()
 
 /**
+ * URL kolom "Halaman Approval" di spreadsheet: halaman Approval KPI yang
+ * langsung membuka tab Realisasi (permintaan Pak 2026-12-16).
+ * Basis host/path mengikuti request (mis. http://localhost:8080/orangehrm_old).
+ */
+function google_sheet_approval_url(): string
+{
+    return google_chat_app_url('performance/approvalKpi') . '?tab=realisasi';
+}
+
+/**
  * Apakah URL web app spreadsheet sudah dikonfigurasi?
  */
 function google_sheet_is_configured(): bool
@@ -203,7 +213,8 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows, string 
         'divisi'            => implode(', ', $divisi),
         'periode'           => $periodeLabel,
         'jumlah_indikator'  => $jumlahIndikator,
-        'halaman_approval'  => google_chat_app_url('performance/approvalKpi'),
+        // Langsung ke tab Realisasi (permintaan Pak 2026-12-16).
+        'halaman_approval'  => google_sheet_approval_url(),
         'status_approval'   => 'Waiting',
         // ID pengajuan = submit_batch (unik per Submit Final KPI). Dipakai
         // Apps Script untuk mencocokkan baris saat approve/reject (request Pak
@@ -258,7 +269,7 @@ function google_sheet_update_status(PDO $pdo, array $groups): int
             'approved_by'      => $approvedBy,
             'status_email_approval' => $statusEmail !== '' ? $statusEmail : 'Pending',
             'id_pengajuan'     => $idPengajuan,
-            'halaman_approval' => google_chat_app_url('performance/approvalKpi'),
+            'halaman_approval' => google_sheet_approval_url(),
         ];
         $res = google_sheet_post($payload);
         if (!empty($res['ok'])) $ok++;

@@ -777,8 +777,11 @@ export default {
   mounted() {
     // Dukung deep-link dari badge "Waiting" di Input Realisasi KPI:
     // approvalKpi?tab=edit -> langsung buka tab Edit Indikator.
+    // approvalKpi?tab=realisasi -> langsung buka tab Realisasi (link kolom
+    // "Halaman Approval" di spreadsheet, permintaan Pak 2026-12-16).
     const q = new URLSearchParams(window.location.search);
     if (q.get('tab') === 'edit') this.activeTab = 'edit';
+    if (q.get('tab') === 'realisasi') this.activeTab = 'realisasi';
     this.fetchData();
     this.fetchEditRequests(); // default tab = Edit Indikator, muat data sejak awal
   },
