@@ -134,6 +134,11 @@ class MenuService
         'BOD' => [
             'Performance' => ['Configure', 'Manage Reviews', 'My Trackers', 'Employee Trackers'],
         ],
+        // Admin PMS (permintaan Pak 2026-12-18): tab Performance sama seperti
+        // ESS/BOD — cukup Input Realisasi KPI + Approval.
+        'ADMIN PMS' => [
+            'Performance' => ['Configure', 'Manage Reviews', 'My Trackers', 'Employee Trackers'],
+        ],
     ];
 
     /**
