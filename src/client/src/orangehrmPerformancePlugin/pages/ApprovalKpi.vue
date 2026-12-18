@@ -268,37 +268,11 @@
                       v-if="detailNeedsPager(g)"
                       class="orangehrm-detail-pagination"
                     >
-                      <oxd-button
-                        display-type="ghost"
-                        class="orangehrm-btn-kuning orangehrm-pager-btn"
-                        :label="'Sebelumnya'"
-                        type="button"
-                        :disabled="detailShowAllOf(g) || detailPageOf(g) <= 1"
-                        @click="prevDetail(g)"
-                      />
-                      <oxd-text tag="p" class="orangehrm-pagination-label">
-                        {{ detailInfoLabel(g) }}
-                      </oxd-text>
-                      <oxd-button
-                        display-type="ghost"
-                        class="orangehrm-btn-kuning orangehrm-pager-btn"
-                        :label="'Berikutnya'"
-                        type="button"
-                        :disabled="
-                          detailShowAllOf(g) ||
-                          detailPageOf(g) >= detailTotalPages(g)
-                        "
-                        @click="nextDetail(g)"
-                      />
-                      <oxd-button
-                        display-type="secondary"
-                        :label="
-                          detailShowAllOf(g)
-                            ? 'Halaman per 10'
-                            : 'Tampilkan Semua'
-                        "
-                        type="button"
-                        @click="toggleDetailShowAll(g)"
+                      <!-- Samakan dengan pagination tab Indikator (oxd-pagination) -->
+                      <oxd-pagination
+                        :current="detailPageOf(g)"
+                        :length="detailTotalPages(g)"
+                        @update:current="setDetailPage(g, $event)"
                       />
                     </div>
                   </td>
@@ -307,45 +281,15 @@
             </tbody>
           </table>
 
-          <!-- Pagination tabel Finalisasi KPI: selalu tampil di bawah tabel
-               (permintaan Pak 2026-12-18) supaya halaman rapi & konsisten
-               dengan Input Realisasi KPI. -->
+          <!-- Pagination tabel Finalisasi KPI: SAMA dengan tab Indikator
+               (oxd-pagination), permintaan Pak 2026-12-18. -->
           <div
-            v-if="filteredGroups.length"
+            v-if="realisasiPages > 1"
             class="orangehrm-bottom-container orangehrm-pagination"
           >
-            <oxd-button
-              display-type="ghost"
-              class="orangehrm-btn-kuning orangehrm-pager-btn"
-              :label="'Sebelumnya'"
-              type="button"
-              :disabled="showAllRealisasi || pageRealisasi <= 1"
-              @click="prevRealisasiPage"
-            />
-            <oxd-text tag="p" class="orangehrm-pagination-label">
-              <template v-if="showAllRealisasi">
-                Semua pengajuan ({{ filteredGroups.length }})
-              </template>
-              <template v-else>
-                {{ realisasiPageInfo }}
-              </template>
-            </oxd-text>
-            <oxd-button
-              display-type="ghost"
-              class="orangehrm-btn-kuning orangehrm-pager-btn"
-              :label="'Berikutnya'"
-              type="button"
-              :disabled="showAllRealisasi || pageRealisasi >= realisasiPages"
-              @click="nextRealisasiPage"
-            />
-            <oxd-button
-              v-if="realisasiPages > 1 || showAllRealisasi"
-              display-type="secondary"
-              :label="
-                showAllRealisasi ? 'Halaman per ' + pageSize : 'Tampilkan Semua'
-              "
-              type="button"
-              @click="toggleShowAllRealisasi"
+            <oxd-pagination
+              v-model:current="pageRealisasi"
+              :length="realisasiPages"
             />
           </div>
         </div>
@@ -619,13 +563,8 @@ export default {
       // Halaman aktif tabel (pagination per-baris).
       pageRealisasi: 1,
       pageEdit: 1,
-      // Jumlah pengajuan per halaman di tab Finalisasi KPI.
-      pageSize: PAGE_SIZE,
-      // "Tampilkan Semua" untuk tabel Finalisasi KPI.
-      showAllRealisasi: false,
-      // Halaman detail per grup (key -> nomor halaman / show all).
+      // Halaman detail per grup (key -> nomor halaman).
       detailPage: {},
-      detailShowAll: {},
       filters: {
         division: {id: 0, label: 'Semua'},
         approval: {id: 0, label: 'Semua'},
@@ -790,19 +729,11 @@ export default {
       return this.filteredGroups.filter((g) => g.status === 'Rejected');
     },
     realisasiPages() {
-      return Math.max(1, Math.ceil(this.filteredGroups.length / this.pageSize));
+      return Math.ceil(this.filteredGroups.length / PAGE_SIZE);
     },
     paginatedGroups() {
-      if (this.showAllRealisasi) return this.filteredGroups;
-      const start = (this.pageRealisasi - 1) * this.pageSize;
-      return this.filteredGroups.slice(start, start + this.pageSize);
-    },
-    realisasiPageInfo() {
-      const total = this.filteredGroups.length;
-      if (this.realisasiPages <= 1) return `${total} pengajuan`;
-      const start = (this.pageRealisasi - 1) * this.pageSize + 1;
-      const end = Math.min(this.pageRealisasi * this.pageSize, total);
-      return `Halaman ${this.pageRealisasi} dari ${this.realisasiPages} · ${start}–${end} dari ${total}`;
+      const start = (this.pageRealisasi - 1) * PAGE_SIZE;
+      return this.filteredGroups.slice(start, start + PAGE_SIZE);
     },
     // Grup pending pada HALAMAN aktif (utk checkbox "pilih semua" per halaman).
     pendingGroupsPage() {
@@ -1071,23 +1002,9 @@ export default {
       if (i >= 0) this.expandedKeys.splice(i, 1);
       else this.expandedKeys.push(key);
     },
-    // ---- Pagination tabel Finalisasi KPI -------------------------------
-    prevRealisasiPage() {
-      if (this.pageRealisasi > 1) this.pageRealisasi -= 1;
-    },
-    nextRealisasiPage() {
-      if (this.pageRealisasi < this.realisasiPages) this.pageRealisasi += 1;
-    },
-    toggleShowAllRealisasi() {
-      this.showAllRealisasi = !this.showAllRealisasi;
-      this.pageRealisasi = 1;
-    },
     // ---- Pagination detail indikator di dalam satu pengajuan -----------
     detailPageOf(g) {
       return this.detailPage[g.key] || 1;
-    },
-    detailShowAllOf(g) {
-      return !!this.detailShowAll[g.key];
     },
     detailTotalPages(g) {
       const total = (g.details || []).length;
@@ -1098,38 +1015,12 @@ export default {
     },
     pagedDetails(g) {
       const rows = g.details || [];
-      if (this.detailShowAllOf(g)) return rows;
       const page = Math.min(this.detailPageOf(g), this.detailTotalPages(g));
       const start = (page - 1) * DETAIL_PAGE_SIZE;
       return rows.slice(start, start + DETAIL_PAGE_SIZE);
     },
-    detailInfoLabel(g) {
-      const total = (g.details || []).length;
-      if (this.detailShowAllOf(g)) {
-        return `Semua (${total} indikator/bulan)`;
-      }
-      const page = Math.min(this.detailPageOf(g), this.detailTotalPages(g));
-      const start = (page - 1) * DETAIL_PAGE_SIZE + 1;
-      const end = Math.min(page * DETAIL_PAGE_SIZE, total);
-      return `Halaman ${page} dari ${this.detailTotalPages(
-        g,
-      )} · ${start}–${end} dari ${total}`;
-    },
     setDetailPage(g, page) {
       this.detailPage = {...this.detailPage, [g.key]: page};
-    },
-    prevDetail(g) {
-      const page = this.detailPageOf(g);
-      if (page > 1) this.setDetailPage(g, page - 1);
-    },
-    nextDetail(g) {
-      const page = this.detailPageOf(g);
-      if (page < this.detailTotalPages(g)) this.setDetailPage(g, page + 1);
-    },
-    toggleDetailShowAll(g) {
-      const next = !this.detailShowAllOf(g);
-      this.detailShowAll = {...this.detailShowAll, [g.key]: next};
-      if (next) this.setDetailPage(g, 1);
     },
     isExpanded(key) {
       return this.expandedKeys.includes(key);
@@ -1434,58 +1325,17 @@ export default {
   }
 }
 
-/* Pagination tabel Approval — center & beri jarak dari tabel */
+/* Pagination tabel Approval — center & beri jarak dari tabel (sama untuk
+   tab Finalisasi KPI, detail indikator, dan tab Indikator). */
 .orangehrm-pagination {
   display: flex;
-  align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.6rem;
   margin-top: 0.9rem;
 }
 .orangehrm-detail-pagination {
   display: flex;
-  align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.6rem;
   margin-top: 0.65rem;
-}
-.orangehrm-pagination-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: #64748b;
-  min-width: 160px;
-  text-align: center;
-  white-space: nowrap;
-}
-.orangehrm-pagination .orangehrm-pager-btn,
-.orangehrm-detail-pagination .orangehrm-pager-btn {
-  min-width: 92px;
-  border-radius: 6px;
-}
-/* Kuning seperti tombol Sebelumnya/Berikutnya di Input Realisasi KPI */
-.orangehrm-btn-kuning {
-  background-color: #ffc107 !important;
-  border-color: #ffc107 !important;
-  color: #202020 !important;
-  font-weight: 600;
-  &:hover:not(:disabled),
-  &:focus:not(:disabled) {
-    background-color: #e8ae00 !important;
-    border-color: #e8ae00 !important;
-    color: #202020 !important;
-  }
-  &:active:not(:disabled) {
-    background-color: #cf9b00 !important;
-    border-color: #cf9b00 !important;
-  }
-  &:disabled {
-    background-color: #ffe6a3 !important;
-    border-color: #ffe6a3 !important;
-    color: #8a7a3d !important;
-    cursor: not-allowed;
-  }
 }
 .orangehrm-tab-count {
   display: inline-flex;
