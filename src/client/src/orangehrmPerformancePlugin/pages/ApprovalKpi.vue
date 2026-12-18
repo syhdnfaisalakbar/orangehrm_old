@@ -40,7 +40,7 @@
           :class="{'is-active': activeTab === 'realisasi'}"
           @click="switchTab('realisasi')"
         >
-          Realisasi
+          Finalisasi KPI
         </button>
         <button
           type="button"
@@ -48,7 +48,7 @@
           :class="{'is-active': activeTab === 'edit'}"
           @click="switchTab('edit')"
         >
-          Edit Indikator
+          Indikator
           <span v-if="editPendingCount" class="orangehrm-tab-count">{{
             editPendingCount
           }}</span>
