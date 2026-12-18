@@ -206,6 +206,47 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows, string 
     // "November 2026 - Februari 2027".
     $periodeLabel = google_sheet_periode_label($periode);
 
+    // Kolom AVG Ach & AVG KPI Ach (permintaan Pak 2026-12-17, kolom F & G):
+    // dihitung HANYA dari indikator & bulan yang diajukan di Submit ini
+    // (bukan total divisi setahun). Rumus mengikuti tabel Input Realisasi:
+    //   AVG Ach      = rata-rata (per indikator: rata-rata Ach% bulan yang
+    //                  diajukan) lalu dirata-rata antar indikator unik.
+    //   AVG KPI Ach  = jumlah (per indikator: total kpi_ach bulan yang
+    //                  diajukan / jumlah bulan jadwal setahun [Bulanan 12,
+    //                  Triwulan 4, Semester 2, Annual 1]).
+    // Format teks persen 2 desimal: "85.50%".
+    $perSetup = [];
+    foreach ($rows as $r) {
+        $sid = (int)($r['setup_id'] ?? 0);
+        if ($sid <= 0) continue;
+        if (!isset($perSetup[$sid])) {
+            $perSetup[$sid] = ['ach_sum' => 0.0, 'ach_n' => 0, 'kpi_sum' => 0.0, 'sched' => (string)($r['schedule'] ?? '')];
+        }
+        if (isset($r['ach']) && $r['ach'] !== null) {
+            $perSetup[$sid]['ach_sum'] += (float)$r['ach'];
+            $perSetup[$sid]['ach_n'] += 1;
+        }
+        if (isset($r['kpi_ach']) && $r['kpi_ach'] !== null) {
+            $perSetup[$sid]['kpi_sum'] += (float)$r['kpi_ach'];
+        }
+    }
+    $achTotal = 0.0; $achCnt = 0; $kpiTotal = 0.0; $kpiCnt = 0;
+    foreach ($perSetup as $ps) {
+        if ($ps['ach_n'] > 0) {
+            $achTotal += $ps['ach_sum'] / $ps['ach_n'];
+            $achCnt += 1;
+        }
+        $sched = strtolower(trim((string)$ps['sched']));
+        if ($sched === 'triwulan') $divisor = 4;
+        elseif ($sched === 'semester') $divisor = 2;
+        elseif ($sched === 'annual') $divisor = 1;
+        else $divisor = 12;
+        $kpiTotal += $ps['kpi_sum'] / $divisor;
+        $kpiCnt += 1;
+    }
+    $avgAch = $achCnt > 0 ? number_format($achTotal / $achCnt, 2, '.', '') . '%' : '';
+    $avgKpiAch = $kpiCnt > 0 ? number_format($kpiTotal, 2, '.', '') . '%' : '';
+
     $payload = [
         'action'            => 'append',
         'pengaju'           => $nama,
@@ -213,6 +254,8 @@ function google_sheet_notify_kpi_submit(PDO $pdo, int $emp, array $rows, string 
         'divisi'            => implode(', ', $divisi),
         'periode'           => $periodeLabel,
         'jumlah_indikator'  => $jumlahIndikator,
+        'avg_ach'           => $avgAch,
+        'avg_kpi_ach'       => $avgKpiAch,
         // Langsung ke tab Realisasi (permintaan Pak 2026-12-16).
         'halaman_approval'  => google_sheet_approval_url(),
         'status_approval'   => 'Waiting',

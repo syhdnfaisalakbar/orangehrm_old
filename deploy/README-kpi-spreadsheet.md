@@ -10,13 +10,20 @@ Kolom yang diisi (baris 1 = header, dibuat otomatis). Script mencocokkan kolom
 berdasarkan NAMA HEADER, jadi urutan kolom bebas dan header baru (mis. Email)
 ditambahkan otomatis di ujung kanan:
 
-| Pengaju | Email | Divisi | Periode | Jumlah Indikator Diajukan | Halaman Approval | status_approval | approved_by | id_pengajuan | status_email_approval |
+| Pengaju | Email | Divisi | Periode | Jumlah Indikator Diajukan | AVG Ach | AVG KPI Ach | Halaman Approval | status_approval | approved_by | id_pengajuan | status_email_approval |
 |---|---|---|---|---|---|---|---|---|---|
 
 Contoh isi: `Syahdan Akbar | syahdan.faisal@aditya.co.id | QM | Januari - November 2026 | 2 | http://…/performance/approvalKpi`
 
 Email = `emp_work_email` user yang login (kalau kosong pakai `emp_oth_email`).
 Periode ditulis rentang: "Januari - November 2026" (satu bulan: "Desember 2026").
+
+Kolom `AVG Ach` & `AVG KPI Ach` (kolom F & G, permintaan Pak 2026-12-17):
+- Dihitung hanya dari indikator & bulan yang diajukan pada Submit Final KPI itu.
+- `AVG Ach` = rata-rata Ach% bulan yang diajukan per indikator, lalu dirata-rata antar indikator unik.
+- `AVG KPI Ach` = jumlah (total `kpi_ach` bulan yang diajukan / jumlah bulan jadwal setahun: Bulanan 12 / Triwulan 4 / Semester 2 / Annual 1) per indikator unik.
+- Format teks persen 2 desimal, mis. `85.50%` / `2.83%`.
+- Apps Script mencocokkan kolom lewat nama header; paste ulang `apps_script_kpi_submit.gs` + Deploy → New version wajib supaya kolom baru ikut terisi.
 
 Kolom `status_approval` & `approved_by`:
 - Submit Final KPI -> baris baru dengan status_approval = `Waiting` (dulu `Pending`).

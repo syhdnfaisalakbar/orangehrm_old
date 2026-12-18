@@ -283,9 +283,31 @@ try {
         $saved++;
         $savedSetups[$setupId] = true;
         if ($submitted) {
+            // Hitung Ach% baris ini dengan aturan yang sama dengan layar
+            // (cellScore): (realisasi/target)*100 maks 100; lower_better:
+            // realisasi <= 0 -> 100, selain itu min(100, target/realisasi*100).
+            $isLower = !empty($s['lower'])
+                || preg_match('/semakin kecil|cap bobot/i', (string)($s['rumus'] ?? ''));
+            $ach = null;
+            if ((float)$targetEff != 0.0 && $real !== null) {
+                if ($isLower) {
+                    $ach = $real <= 0 ? 100.0 : min(100.0, ((float)$targetEff / $real) * 100);
+                } else {
+                    $ach = min(100.0, ($real / (float)$targetEff) * 100);
+                }
+            }
             // setup_id ikut dikirim supaya Chat/Spreadsheet bisa menghitung
             // jumlah INDIKATOR unik (bukan jumlah baris indikator-bulan).
-            $chatRows[] = ['setup_id' => $setupId, 'divisi' => $divisi, 'periode' => $periode];
+            // ach/kpi_ach/schedule dipakai kolom AVG Ach & AVG KPI Ach
+            // di spreadsheet (permintaan Pak 2026-12-17).
+            $chatRows[] = [
+                'setup_id' => $setupId,
+                'divisi' => $divisi,
+                'periode' => $periode,
+                'ach' => $ach,
+                'kpi_ach' => $kpiAch,
+                'schedule' => (string)($s['schedule'] ?? ''),
+            ];
         }
         // Catat riwayat perubahan nilai Achievement (lama -> baru). Mencakup juga
         // pengisian pertama (old null). Perubahan == nilai berbeda dari tersimpan.

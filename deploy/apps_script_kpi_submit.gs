@@ -48,6 +48,8 @@ const HEADERS = [
   'Divisi',
   'Periode',
   'Jumlah Indikator Diajukan',
+  'AVG Ach',
+  'AVG KPI Ach',
   'Halaman Approval',
   'status_approval',
   'approved_by',
@@ -196,6 +198,8 @@ function doPost(e) {
         data.jumlah_indikator !== '' && data.jumlah_indikator != null
           ? Number(data.jumlah_indikator)
           : '',
+      'AVG Ach': data.avg_ach || '',
+      'AVG KPI Ach': data.avg_kpi_ach || '',
       'Halaman Approval': data.halaman_approval || '',
       'status_approval': data.status_approval || 'Waiting',
       'approved_by': data.approved_by || '',
