@@ -207,7 +207,9 @@
                   </td>
                   <td class="orangehrm-indikator">{{ g.requester }}</td>
                   <td>
-                    <span class="orangehrm-divisi-badge">{{ g.divisi }}</span>
+                    <span class="orangehrm-divisi-badge">{{
+                      divisiLabel(g.divisi)
+                    }}</span>
                   </td>
                   <td>{{ g.periodeLabel }}</td>
                   <td class="orangehrm-num">{{ g.jumlahIndikator }}</td>
@@ -347,7 +349,9 @@
               <tr v-for="er in paginatedEditRows" :key="er.id">
                 <td class="orangehrm-indikator">{{ er.indikator }}</td>
                 <td>
-                  <span class="orangehrm-divisi-badge">{{ er.divisi }}</span>
+                  <span class="orangehrm-divisi-badge">{{
+                    divisiLabel(er.divisi)
+                  }}</span>
                 </td>
                 <td class="orangehrm-change">
                   <!-- Pengajuan PER BULAN (permintaan Pak 2026-12-10): BOD
@@ -429,7 +433,7 @@
         type="subtitle-2"
         class="orangehrm-history-sub"
       >
-        {{ historyRow.indikator }} — {{ historyRow.divisi }} /
+        {{ historyRow.indikator }} — {{ divisiLabel(historyRow.divisi) }} /
         {{ historyRow.periode }}
       </oxd-text>
       <div v-if="historyLoading" class="orangehrm-loading">
@@ -494,6 +498,7 @@
 
 <script>
 import Swal from 'sweetalert2';
+import {divisiName} from '../utils/divisi';
 import {OxdDialog} from '@ohrm/oxd';
 
 const APPROVAL_STATUS = [
@@ -563,11 +568,17 @@ export default {
   },
   computed: {
     divisionOptions() {
+      // Label dropdown = nama panjang divisi (sama dgn Input Realisasi KPI);
+      // `code` tetap kode DB untuk pencocokan filter.
       const list = this.divisions.length ? this.divisions : this.divisions;
-      return list.map((d, i) => ({id: i + 1, label: d}));
+      return list.map((d, i) => ({
+        id: i + 1,
+        code: d,
+        label: divisiName(d),
+      }));
     },
     filterDivisionOptions() {
-      return [{id: 0, label: 'Semua'}, ...this.divisionOptions];
+      return [{id: 0, code: '', label: 'Semua'}, ...this.divisionOptions];
     },
     approvalOptions() {
       return APPROVAL_STATUS;
@@ -639,8 +650,8 @@ export default {
     },
     filteredGroups() {
       const div =
-        this.applied.division?.label !== 'Semua'
-          ? this.applied.division.label
+        this.applied.division && this.applied.division.label !== 'Semua'
+          ? this.applied.division.code || this.applied.division.label
           : null;
       const appr =
         this.applied.approval?.label !== 'Semua'
@@ -789,6 +800,19 @@ export default {
     this.fetchEditRequests(); // default tab = Edit Indikator, muat data sejak awal
   },
   methods: {
+    // Nama panjang divisi (kode DB seperti QM/FNA/RTL -> Quality Management/
+    // Finance & Accounting/Homestory), sama dengan Input Realisasi KPI.
+    // Mendukung nilai gabungan multi-divisi dipisah koma.
+    divisiLabel(value) {
+      const s = String(
+        value === null || value === undefined ? '' : value,
+      ).trim();
+      if (!s) return '';
+      return s
+        .split(',')
+        .map((x) => divisiName(x.trim()))
+        .join(', ');
+    },
     getBaseUrl() {
       const base = window.appGlobal?.baseUrl || '';
       return base.replace('/index.php', '') || '';
@@ -1081,7 +1105,7 @@ export default {
     },
     onReset() {
       this.pageRealisasi = 1;
-      const semua = {id: 0, label: 'Semua'};
+      const semua = {id: 0, code: '', label: 'Semua'};
       this.filters.division = semua;
       this.filters.approval = semua;
       this.filters.periode = semua;
