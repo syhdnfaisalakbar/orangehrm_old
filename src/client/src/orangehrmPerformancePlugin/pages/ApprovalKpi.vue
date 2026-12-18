@@ -122,13 +122,26 @@
         </div>
 
         <div v-else class="orangehrm-approval-table-wrap">
-          <oxd-text type="subtitle-2" class="orangehrm-count">
-            Waiting: {{ pendingGroups.length }} · Approved:
-            {{ approvedGroups.length
-            }}<span v-if="rejectedGroups.length">
-              · Rejected: {{ rejectedGroups.length }}</span
-            >
-          </oxd-text>
+          <div class="orangehrm-realisasi-toolbar">
+            <oxd-text type="subtitle-2" class="orangehrm-count">
+              Waiting: {{ pendingGroups.length }} · Approved:
+              {{ approvedGroups.length
+              }}<span v-if="rejectedGroups.length">
+                · Rejected: {{ rejectedGroups.length }}</span
+              >
+            </oxd-text>
+            <!-- Pagination di header (di luar detail indikator): selalu
+                 tampil selama ada pengajuan, sinkron dengan pager bawah. -->
+            <div v-if="filteredGroups.length" class="orangehrm-top-pager">
+              <oxd-text tag="span" class="orangehrm-page-info">
+                Halaman {{ pageRealisasi }} dari {{ realisasiPages }}
+              </oxd-text>
+              <oxd-pagination
+                v-model:current="pageRealisasi"
+                :length="realisasiPages"
+              />
+            </div>
+          </div>
           <oxd-text
             v-if="!verifikasiEnabled"
             tag="p"
@@ -1325,6 +1338,29 @@ export default {
   }
 }
 
+/* Toolbar atas tabel Finalisasi KPI: ringkasan status + pagination header */
+.orangehrm-realisasi-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  .orangehrm-count {
+    margin-bottom: 0;
+  }
+}
+.orangehrm-top-pager {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.orangehrm-page-info {
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+  white-space: nowrap;
+}
 /* Pagination tabel Approval — center & beri jarak dari tabel (sama untuk
    tab Finalisasi KPI, detail indikator, dan tab Indikator). */
 .orangehrm-pagination {
