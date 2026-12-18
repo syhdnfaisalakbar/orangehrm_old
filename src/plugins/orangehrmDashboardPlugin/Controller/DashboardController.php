@@ -41,7 +41,9 @@ class DashboardController extends AbstractVueController
         // bawaan dashboard/index (screen 103) sehingga yang tampil widget biasa.
         // Role lain (Admin, MPP, ...) tidak terpengaruh.
         $roleName = strtoupper((string) $this->getAuthUser()->getUserRoleName());
-        if (in_array($roleName, ['ESS', 'BOD'], true)) {
+        // Admin PMS (permintaan Pak 2026-12-18): login & klik menu Dashboard
+        // langsung diarahkan ke Dashboard Divisi.
+        if (in_array($roleName, ['ESS', 'BOD', 'ADMIN PMS'], true)) {
             $this->setResponse($this->redirect('dashboard/dashboardDivisi'));
 
             return;
