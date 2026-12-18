@@ -17,6 +17,38 @@ if (!defined('KPI_FULL_SCOPE_ROLES')) {
     define('KPI_FULL_SCOPE_ROLES', ['Admin', 'BOD']);
 }
 
+// Role yang boleh MELIHAT semua divisi (dashboard, Input Realisasi KPI,
+// Approval KPI) tetapi TIDAK otomatis boleh approve/reject atau edit semua.
+// Admin PMS (permintaan Pak 2026-12-18, untuk user HRD):
+//   - dashboard: lihat semua divisi
+//   - Input Realisasi KPI: lihat semua indikator semua divisi, tapi input
+//     (simpan realisasi / tambah / hapus) tetap dibatasi mapping
+//     ohrm_kpi_division_member (untuk HRD: HRGA & Legal)
+//   - tab Approval: lihat semua pengajuan, read-only (tanpa approve/reject)
+// Approve/reject & edit definisi tetap hanya Admin/BOD (KPI_FULL_SCOPE_ROLES).
+if (!defined('KPI_VIEW_ALL_ROLES')) {
+    define('KPI_VIEW_ALL_ROLES', ['Admin', 'BOD', 'Admin PMS']);
+}
+
+if (!function_exists('kpiCanViewAll')) {
+    /**
+     * True = boleh melihat data semua divisi (read-only untuk role yang bukan
+     * full-scope, seperti Admin PMS).
+     */
+    function kpiCanViewAll(PDO $pdo, int $empNumber): bool
+    {
+        $role = kpiUserRoleName($pdo, $empNumber);
+        return $role !== '' && in_array($role, KPI_VIEW_ALL_ROLES, true);
+    }
+}
+
+if (!function_exists('kpiIsAdminPms')) {
+    function kpiIsAdminPms(PDO $pdo, int $empNumber): bool
+    {
+        return strcasecmp(kpiUserRoleName($pdo, $empNumber), 'Admin PMS') === 0;
+    }
+}
+
 if (!function_exists('kpiUserRoleName')) {
     function kpiUserRoleName(PDO $pdo, int $empNumber): string
     {

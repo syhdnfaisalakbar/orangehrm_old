@@ -35,12 +35,16 @@ try {
     if ($emp > 0) {
         $isAdmin = kpiIsFullScope($pdo, $emp);
     }
+    // Admin PMS (permintaan Pak 2026-12-18): lihat semua pengajuan edit,
+    // read-only (approve/reject tetap hanya Admin/BOD via update endpoint).
+    $isPms = ($emp > 0) && kpiIsAdminPms($pdo, $emp);
+    $canViewAll = ($emp > 0) && kpiCanViewAll($pdo, $emp);
     $approvalScope = kpiApprovalDivisionScope($pdo, $emp);
     // BOD = approver lintas divisi (permintaan Pak 2026-11-24): mapping divisi
     // TIDAK menyempitkan daftar, supaya pengajuan dari divisi mana pun tetap
     // masuk ke menu Approval milik BOD (mis. andrew.colin).
     $isBodApprover = (strcasecmp(kpiUserRoleName($pdo, $emp), 'BOD') === 0);
-    if ($approvalScope['has_mapping'] && !$isBodApprover) {
+    if ($approvalScope['has_mapping'] && !$isBodApprover && !$isPms) {
         $divisions = $approvalScope['divisions'];
         $in = implode(',', array_fill(0, count($divisions), '?'));
         $st = $pdo->prepare(
@@ -55,7 +59,7 @@ try {
         );
         $st->execute($divisions);
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    } elseif ($isAdmin) {
+    } elseif ($isAdmin || $isPms) {
         $sql = "SELECT e.*, s.indikator,
                        s.target AS target_old, s.bobot AS bobot_old, s.schedule AS schedule_old,
                        CONCAT(emp.emp_firstname, ' ', emp.emp_lastname) AS requester_name
@@ -113,7 +117,13 @@ try {
 
     echo json_encode([
         'status' => 'success',
-        'data'   => ['is_admin' => $isAdmin, 'divisions' => $divisions, 'rows' => $out],
+        'data'   => [
+            'is_admin' => $isAdmin,
+            'can_view_all' => $canViewAll,
+            'can_approve' => $isAdmin,
+            'divisions' => $divisions,
+            'rows' => $out,
+        ],
     ]);
 } catch (Exception $e) {
     echo json_encode(['status'=>'error','message'=>'Gagal mengambil pengajuan edit: '.$e->getMessage()]);

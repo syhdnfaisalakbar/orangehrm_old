@@ -62,10 +62,10 @@
           <oxd-form @submit-valid="onSearch" @reset="onReset">
             <oxd-form-row>
               <oxd-grid
-                :cols="isAdmin ? 4 : 3"
+                :cols="isAdmin || canViewAll ? 4 : 3"
                 class="orangehrm-full-width-grid"
               >
-                <oxd-grid-item v-if="isAdmin">
+                <oxd-grid-item v-if="isAdmin || canViewAll">
                   <oxd-input-field
                     v-model="filters.division"
                     type="select"
@@ -167,7 +167,10 @@
             <thead>
               <tr>
                 <th style="width: 4%" class="orangehrm-check-cell">
+                  <!-- Checkbox pilih pengajuan hanya untuk role yang boleh
+                       approve/reject (Admin/BOD). Admin PMS read-only. -->
                   <input
+                    v-if="isAdmin"
                     type="checkbox"
                     class="oxd-input"
                     :checked="isAllPendingChecked"
@@ -188,7 +191,7 @@
                 <tr>
                   <td class="orangehrm-check-cell">
                     <input
-                      v-if="g.status === 'Waiting'"
+                      v-if="isAdmin && g.status === 'Waiting'"
                       type="checkbox"
                       class="oxd-input"
                       :checked="isGroupChecked(g)"
@@ -523,6 +526,8 @@ export default {
     return {
       loading: true,
       isAdmin: false,
+      // can_view_all: boleh lihat semua divisi (Admin PMS) tanpa hak approve.
+      canViewAll: false,
       userRole: '',
       // Saklar server: proses verifikasi achievement aktif/nonaktif.
       verifikasiEnabled: true,
@@ -828,6 +833,8 @@ export default {
         if (json.status === 'success') {
           const d = json.data;
           this.isAdmin = d.is_admin;
+          this.canViewAll =
+            d.can_view_all !== undefined ? !!d.can_view_all : !!d.is_admin;
           this.userRole = d.user_role || '';
           // Default untuk role BOD: langsung tab Realisasi, kecuali URL
           // sudah menentukan tab (?tab=edit / ?tab=realisasi).

@@ -70,7 +70,9 @@ try {
     $setupCabang = (string)($setup['cabang'] ?? '');
 
     // Scope: non-admin harus berhak divisi & cabang untuk setup ini.
-    if (!$scope['is_admin']) {
+    // Admin PMS boleh MELIHAT riwayat semua divisi (read-only; view-all).
+    $canViewAllHistory = ($emp > 0) && kpiCanViewAll($pdo, $emp);
+    if (!$scope['is_admin'] && !$canViewAllHistory) {
         $allowed = $scope['cabang_by_divisi'][$divisi] ?? null;
         if ($allowed === null) {
             echo json_encode(['status'=>'error','message'=>'Anda tidak berhak melihat history indikator ini.']); exit;

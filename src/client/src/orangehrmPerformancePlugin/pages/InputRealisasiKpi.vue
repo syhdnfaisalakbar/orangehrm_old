@@ -60,7 +60,7 @@
         <oxd-form @submit-valid="onSearch" @reset="onReset">
           <oxd-form-row>
             <oxd-grid :cols="3" class="orangehrm-full-width-grid">
-              <oxd-grid-item v-if="isAdmin">
+              <oxd-grid-item v-if="canViewAll">
                 <oxd-input-field
                   v-model="filters.division"
                   type="select"
@@ -158,7 +158,7 @@
                   v-model="addForm.division"
                   type="select"
                   :label="'Divisi'"
-                  :options="divisionOptions"
+                  :options="writeDivisionOptions"
                   required
                 />
               </oxd-grid-item>
@@ -288,7 +288,7 @@
                   v-model="dupForm.division"
                   type="select"
                   :label="'Divisi'"
-                  :options="divisionOptions"
+                  :options="writeDivisionOptions"
                   required
                   :rules="rules.division"
                   @update:model-value="fetchDupCtx"
@@ -362,7 +362,7 @@
                 <oxd-input-field
                   v-model="editForm.division"
                   type="select"
-                  :options="divisionOptions"
+                  :options="writeDivisionOptions"
                   :disabled="true"
                 />
                 <oxd-text tag="p" class="orangehrm-field-hint">
@@ -659,7 +659,7 @@
                            bisa diajukan lagi. Baris ditolak (submitted=0)
                            tetap bisa dicentang untuk pengajuan ulang. -->
                       <input
-                        v-if="!ySubmitted(y)"
+                        v-if="!ySubmitted(y) && rowWritable(y)"
                         type="checkbox"
                         class="oxd-input"
                         :checked="yearMarked(y)"
@@ -760,7 +760,7 @@
                         >&#9203; Target/Bobot: Waiting</span
                       >
                       <oxd-icon-button
-                        v-else
+                        v-else-if="rowWritable(y)"
                         class="orangehrm-edit"
                         :with-container="false"
                         name="pencil-fill"
@@ -1036,6 +1036,11 @@ export default {
     return {
       isLoading: true,
       isAdmin: false,
+      // canViewAll: boleh lihat semua divisi (Admin PMS) tetapi tetap
+      // non-admin untuk hak input (dibatasi mapping/writeDivisions).
+      canViewAll: false,
+      // Divisi yang boleh diinput/ditambah (hasil mapping, dari server).
+      writeDivisions: [],
       // Saklar dari server: proses verifikasi achievement aktif/nonaktif.
       verifikasiEnabled: true,
       currentDivision: '',
@@ -1112,11 +1117,26 @@ export default {
   },
   computed: {
     divisionLabels() {
-      return this.isAdmin
+      // Filter Divisi: view-all (Admin/Admin PMS) melihat semua divisi korporat.
+      return this.canViewAll || this.isAdmin
         ? COMPANY_DIVISIONS
         : this.divisions.length
         ? this.divisions
         : COMPANY_DIVISIONS;
+    },
+    // Opsi divisi untuk modal Add/Duplicate/Edit: non-admin (termasuk
+    // Admin PMS) HANYA divisi yang boleh diinput (mapping/write_divisions).
+    writeDivisionLabels() {
+      if (this.isAdmin) return COMPANY_DIVISIONS;
+      if (this.writeDivisions.length) return this.writeDivisions;
+      return this.divisions.length ? this.divisions : COMPANY_DIVISIONS;
+    },
+    writeDivisionOptions() {
+      return this.writeDivisionLabels.map((d, i) => ({
+        id: i + 1,
+        label: this.divisiName(d),
+        code: d,
+      }));
     },
     // Pilihan "Rumus Perhitungan Skor" di modal Add.
     // Opsi 1: makin tinggi Achievement dibanding Target, makin tinggi Skor.
@@ -1193,7 +1213,12 @@ export default {
       return labels;
     },
     filterCabangOptions() {
-      return [{id: 0, label: 'Semua'}, ...this.locationOptions];
+      // View-all (Admin PMS) boleh memfilter semua cabang; filter ini hanya
+      // untuk menampilkan (bukan hak input — input tetap dibatasi mapping).
+      const opts = this.canViewAll
+        ? this.fullCabangOptions
+        : this.locationOptions;
+      return [{id: 0, label: 'Semua'}, ...opts];
     },
     // ==== Modal Edit: pilihan Year + Bulan (permintaan Pak 2026-12-10) ====
     // Year: tahun yang ada datanya + tahun filter aktif + tahun berjalan.
@@ -1290,9 +1315,9 @@ export default {
       if (!f) return null;
       if (typeof f === 'object') return f;
       return (
-        this.divisionOptions.find((o) => o.id == f) ||
-        this.divisionOptions.find((o) => o.code === f) ||
-        this.divisionOptions.find((o) => o.label === f) ||
+        this.writeDivisionOptions.find((o) => o.id == f) ||
+        this.writeDivisionOptions.find((o) => o.code === f) ||
+        this.writeDivisionOptions.find((o) => o.label === f) ||
         null
       );
     },
@@ -1707,7 +1732,9 @@ export default {
     },
     // Baris yang masih boleh dicentang (belum pernah diajukan).
     selectableYears() {
-      return this.visibleYearRows.filter((y) => !this.ySubmitted(y));
+      return this.visibleYearRows.filter(
+        (y) => !this.ySubmitted(y) && this.rowWritable(y),
+      );
     },
     allYearsMarked() {
       const rows = this.selectableYears;
@@ -1762,6 +1789,20 @@ export default {
     // Nama tampilan divisi dari kode (DB tetap menyimpan kode: FNA, PM, SAD, ...).
     divisiName(code) {
       return divisiNameOf(code);
+    },
+    // Boleh INPUT (simpan/edit/centang) untuk divisi+cabang ini?
+    // Admin/BOD (isAdmin) = semua; role lain (termasuk Admin PMS yang
+    // view-all) = hanya sesuai mapping (allowedCabangs + writeDivisions).
+    scopeWritable(divisi, cabang) {
+      if (this.isAdmin) return true;
+      const map = this.allowedCabangs || {};
+      if (!Object.prototype.hasOwnProperty.call(map, divisi)) return false;
+      const allowed = map[divisi];
+      if (allowed === '*') return true;
+      return Array.isArray(allowed) && allowed.includes(cabang || '');
+    },
+    rowWritable(y) {
+      return y ? this.scopeWritable(y.divisi, y.cabang || '') : false;
     },
     // Kode divisi dari opsi dropdown (atau string kode langsung).
     divisiCode(opt) {
@@ -1947,6 +1988,7 @@ export default {
     //   dihapus permanen); user biasa tidak boleh
     // - belum diajukan -> admin boleh; user hanya bila belum ada nilai
     isRowDeletable(r) {
+      if (!this.scopeWritable(r.divisi, r.cabang || '')) return false;
       if (this.setupHasPendingEdit(r.setup_id)) return false;
       if (this.approvalApproved(r)) return false;
       if (this.locked(r)) return this.isAdmin && this.awaitingApproval(r);
@@ -2212,6 +2254,8 @@ export default {
     cellLocked(y, m) {
       const c = this.cellOf(y, m);
       if (!c) return true;
+      // View-all role (Admin PMS): baris divisi lain hanya bisa dilihat.
+      if (!this.rowWritable(y)) return true;
       if (c.submitted) return true;
       const months = this.yScheduleMonths(y);
       if (months && !months.includes(m)) return true;
@@ -2223,6 +2267,9 @@ export default {
     cellLockHint(y, m) {
       const c = this.cellOf(y, m);
       if (!c) return 'Bulan ini belum punya baris data';
+      if (!this.rowWritable(y)) {
+        return 'Hanya bisa input untuk divisi yang menjadi wewenang Anda.';
+      }
       if (c.submitted) return 'Bulan ini sudah diajukan untuk approval';
       const months = this.yScheduleMonths(y);
       if (months && !months.includes(m)) {
@@ -2475,7 +2522,7 @@ export default {
       return false;
     },
     toggleDeleteYear(y) {
-      if (this.ySubmitted(y)) return;
+      if (this.ySubmitted(y) || !this.rowWritable(y)) return;
       const keys = this.yearRowKeys(y);
       if (this.yearMarked(y)) {
         this.selectedKeys = this.selectedKeys.filter((k) => !keys.includes(k));
@@ -2895,13 +2942,18 @@ export default {
         if (json.status === 'success') {
           const d = json.data;
           this.isAdmin = d.is_admin;
+          this.canViewAll =
+            d.can_view_all !== undefined ? !!d.can_view_all : !!d.is_admin;
+          this.writeDivisions = Array.isArray(d.write_divisions)
+            ? d.write_divisions
+            : [];
           this.verifikasiEnabled = d.verifikasi_enabled !== false;
           this.currentDivision = d.current_division;
           this.divisions = d.divisions || [];
           this.locations = d.locations || [];
           this.allowedCabangs = d.allowed_cabangs || null;
           if (!this.addForm.division) {
-            this.addForm.division = this.divisionOptions[0] || null;
+            this.addForm.division = this.writeDivisionOptions[0] || null;
           }
           if (!this.addForm.cabang) {
             this.addForm.cabang = this.locationOptions[0] || null;
@@ -3165,8 +3217,8 @@ export default {
       }
       const first = this.dupSetups[0];
       const div =
-        this.divisionOptions.find((o) => o.code === first.divisi) ||
-        this.divisionOptions[0] ||
+        this.writeDivisionOptions.find((o) => o.code === first.divisi) ||
+        this.writeDivisionOptions[0] ||
         null;
       const thId = String(first.tahun || this.applied.year);
       const th =
@@ -3489,7 +3541,7 @@ export default {
     },
     resetAddForm() {
       this.addForm = {
-        division: this.divisionOptions[0] || null,
+        division: this.writeDivisionOptions[0] || null,
         cabang: this.locationOptions[0] || null,
         indikator: '',
         target: null,
@@ -3516,9 +3568,9 @@ export default {
       const div =
         f.division && typeof f.division === 'object'
           ? f.division
-          : this.divisionOptions.find((o) => o.id == f.division) ||
-            this.divisionOptions.find((o) => o.code === f.division) ||
-            this.divisionOptions.find((o) => o.label === f.division);
+          : this.writeDivisionOptions.find((o) => o.id == f.division) ||
+            this.writeDivisionOptions.find((o) => o.code === f.division) ||
+            this.writeDivisionOptions.find((o) => o.label === f.division);
       const sch =
         f.schedule && typeof f.schedule === 'object'
           ? f.schedule
@@ -3750,8 +3802,8 @@ export default {
         // Opsi divisi utk dropdown edit (ADMIN saja). Untuk non-admin tetap
         // dipakai divisi string read-only.
         division:
-          this.divisionOptions.find((o) => o.code === r.divisi) ||
-          this.divisionOptions.find((o) => o.label === r.divisi) ||
+          this.writeDivisionOptions.find((o) => o.code === r.divisi) ||
+          this.writeDivisionOptions.find((o) => o.label === r.divisi) ||
           null,
         cabang: r.cabang || 'HO',
         bobot: origBobot,

@@ -91,10 +91,14 @@ function defaultCabangFor(array $cabByDiv, string $divisi): string {
 try {
     $scope = kpiScope($pdo, $emp);
     $isAdmin = $scope['is_admin'];
+    // Admin PMS (permintaan Pak 2026-12-18): boleh LIHAT semua divisi
+    // (dashboard + Input Realisasi) tetapi input tetap dibatasi mapping.
+    $canViewAll = ($emp > 0) && kpiCanViewAll($pdo, $emp);
 
-    // Daftar divisi: admin = semua setup aktif; non-admin = divisi mapping
+    // Daftar divisi: view-all (Admin/BOD/Admin PMS) = semua setup aktif;
+    // non-view-all = divisi mapping.
     $divisions = $scope['divisions'];
-    if ($isAdmin) {
+    if ($canViewAll) {
         $divisions = [];
         foreach ($pdo->query("SELECT DISTINCT divisi FROM ohrm_kpi_setup WHERE aktif=1 ORDER BY divisi") as $r)
             $divisions[] = $r['divisi'];
@@ -253,7 +257,7 @@ try {
                 $setupCabang = $row['setup_cabang'] !== null ? (string)$row['setup_cabang'] : null;
 
                 // Tentukan cabang yang TAMPIL untuk setup ini
-                if ($isAdmin) {
+                if ($canViewAll) {
                     if ($setupCabang === null) {
                         // berlaku semua cabang: default '' + cabang yang sudah punya realisasi
                         $cabList = [''];
@@ -323,7 +327,15 @@ try {
         'status' => 'success',
         'data' => [
             'is_admin'         => $isAdmin,
-            'current_division' => $isAdmin ? '' : ($divisions[0] ?? ''),
+            // can_view_all: boleh melihat semua divisi (Admin/BOD/Admin PMS).
+            // is_admin tetap = full scope (boleh edit semua & approve).
+            'can_view_all'     => $canViewAll,
+            // Divisi yang boleh DIINPUT/DITULIS (mapping) untuk non-admin.
+            // Dipakai UI untuk mengunci baris divisi lain (Admin PMS).
+            'write_divisions'  => $isAdmin ? null : $scope['divisions'],
+            // Banner "Anda mengisi divisi" memakai divisi mapping (bukan
+            // divisi view-all pertama).
+            'current_division' => $isAdmin ? '' : ($scope['divisions'][0] ?? ''),
             'divisions'        => $divisions,
             'locations'        => $locations,
             'allowed_cabangs'  => $isAdmin ? null : $scope['cabang_by_divisi'],

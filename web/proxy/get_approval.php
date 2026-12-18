@@ -35,6 +35,10 @@ try {
     if ($emp > 0) {
         $isAdmin = kpiIsFullScope($pdo, $emp);
     }
+    // Admin PMS (permintaan Pak 2026-12-18): lihat semua pengajuan di tab
+    // Approval, tetapi TIDAK boleh approve/reject (is_admin tetap false).
+    $isPms = ($emp > 0) && kpiIsAdminPms($pdo, $emp);
+    $canViewAll = ($emp > 0) && kpiCanViewAll($pdo, $emp);
 
     // 2. Scope divisi + cabang. Sejak 2026-11-24 (permintaan Pak) mapping
     //    divisi MENANG atas full-scope: user yang punya mapping HANYA melihat
@@ -48,11 +52,11 @@ try {
     // TIDAK menyempitkan daftar, supaya pengajuan dari divisi mana pun tetap
     // masuk ke menu Approval milik BOD (mis. andrew.colin).
     $isBodApprover = (strcasecmp(kpiUserRoleName($pdo, $emp), 'BOD') === 0);
-    if ($approvalScope['has_mapping'] && !$isBodApprover) {
+    if ($approvalScope['has_mapping'] && !$isBodApprover && !$isPms) {
         $divisions = $approvalScope['divisions'];
         $cabByDiv = $approvalScope['cabang_by_divisi'];
         $filterCabang = true;
-    } elseif ($isAdmin) {
+    } elseif ($isAdmin || $isPms) {
         foreach ($pdo->query("SELECT DISTINCT divisi FROM ohrm_kpi_setup WHERE aktif=1 ORDER BY divisi") as $r)
             $divisions[] = $r['divisi'];
     }
@@ -162,6 +166,10 @@ try {
         'status' => 'success',
         'data' => [
             'is_admin'         => $isAdmin,
+            // can_view_all: lihat semua divisi (Admin PMS); can_approve:
+            // hanya Admin/BOD yang boleh approve/reject.
+            'can_view_all'     => $canViewAll,
+            'can_approve'      => $isAdmin,
             // Nama role (Admin/BOD/...) untuk default tab di UI:
             // role BOD dibuka langsung di tab Realisasi (permintaan Pak 2026-12-16).
             'user_role'        => ($emp > 0) ? kpiUserRoleName($pdo, $emp) : '',

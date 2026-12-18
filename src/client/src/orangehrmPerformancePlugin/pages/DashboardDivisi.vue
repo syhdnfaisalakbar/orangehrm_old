@@ -20,7 +20,7 @@
                   type="select"
                   :label="'Divisi'"
                   :options="divisionOptions"
-                  :disabled="!isAdmin"
+                  :disabled="!canViewAll"
                 />
               </oxd-grid-item>
               <!-- Filter Tahun (permintaan Pak, 2026-11-13): berlaku untuk ADMIN
@@ -38,9 +38,9 @@
             </oxd-grid>
           </oxd-form-row>
 
-          <oxd-divider v-if="isAdmin" />
+          <oxd-divider v-if="canViewAll" />
 
-          <oxd-form-actions v-if="isAdmin">
+          <oxd-form-actions v-if="canViewAll">
             <oxd-button display-type="ghost" label="Reset" type="reset" />
             <oxd-button
               class="orangehrm-left-space"
@@ -389,6 +389,7 @@ export default {
       isLoading: true,
       rows: [],
       isAdmin: false,
+      canViewAll: false,
       currentDivision: '',
       divisions: [],
       selectedDivisi: null,
@@ -475,8 +476,9 @@ export default {
       const divisiList = Array.from(set)
         .sort()
         .map((d) => ({id: d, label: this.divisiName(d)}));
-      // ESS (non-admin): dropdown HANYA divisi mapping user, tanpa "Semua Divisi".
-      if (!this.isAdmin) {
+      // ESS (non-admin tanpa view-all): dropdown HANYA divisi mapping user.
+      // Admin PMS (canViewAll): boleh lihat semua divisi seperti Admin.
+      if (!this.canViewAll) {
         const target = divisiList.find((o) => o.id === this.currentDivision) ||
           divisiList[0] || {
             id: this.currentDivision,
@@ -1038,6 +1040,8 @@ export default {
         if (json.status === 'success') {
           const d = json.data;
           this.isAdmin = !!d.is_admin;
+          this.canViewAll =
+            d.can_view_all !== undefined ? !!d.can_view_all : !!d.is_admin;
           this.currentDivision = d.current_division || '';
           this.divisions = d.divisions || [];
           this.rows = d.rows || [];
@@ -1055,7 +1059,7 @@ export default {
           //  - Admin: "Semua Divisi" (draft + applied), simpan object opsi.
           //  - ESS (non-admin): otomatis PADA divisi mapping user sbg default.
           if (this.divisionOptions.length) {
-            const target = this.isAdmin
+            const target = this.canViewAll
               ? this.divisionOptions[0]
               : this.divisionOptions.find(
                   (o) => o.id === this.currentDivision,
